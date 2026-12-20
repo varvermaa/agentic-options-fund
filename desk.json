@@ -21,6 +21,41 @@
       "symbol": "ANT",
       "sector": "Information Technology",
       "width": 5
+    },
+    {
+      "symbol": "NVDA",
+      "sector": "Information Technology",
+      "width": 5
+    },
+    {
+      "symbol": "AMD",
+      "sector": "Information Technology",
+      "width": 5
+    },
+    {
+      "symbol": "SPCX",
+      "sector": "Industrials (Aerospace & Defense)",
+      "width": 5
+    },
+    {
+      "symbol": "AAPL",
+      "sector": "Information Technology",
+      "width": 5
+    },
+    {
+      "symbol": "MSFT",
+      "sector": "Information Technology",
+      "width": 10
+    },
+    {
+      "symbol": "TSLA",
+      "sector": "Consumer Discretionary",
+      "width": 10
+    },
+    {
+      "symbol": "AMZN",
+      "sector": "Consumer Discretionary",
+      "width": 5
     }
   ],
   "min_dte": 30,
