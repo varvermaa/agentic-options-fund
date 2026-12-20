@@ -9,9 +9,9 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 | Seat | Level (model:effort) | Card | Ledger |
 |---|---|---|---|
 | portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 40 lines |
-| quant-researcher | opus:medium | `seats/quant-researcher/ROLE.md` | 17 lines |
-| risk-manager | sonnet:medium | `seats/risk-manager/ROLE.md` | 17 lines |
-| event-analyst | sonnet:medium | `seats/event-analyst/ROLE.md` | 17 lines |
+| quant-researcher | opus:medium | `seats/quant-researcher/ROLE.md` | 24 lines |
+| risk-manager | sonnet:medium | `seats/risk-manager/ROLE.md` | 24 lines |
+| event-analyst | sonnet:medium | `seats/event-analyst/ROLE.md` | 24 lines |
 | code-engineer | sonnet:medium | `seats/code-engineer/ROLE.md` | 17 lines |
 | execution-trader | haiku:medium | `seats/execution-trader/ROLE.md` | 17 lines |
 | crowd-panel | haiku:low | `seats/crowd-panel/ROLE.md` | 17 lines |
@@ -21,14 +21,15 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 |---|---|---|---|---|
 | `docs/fund/charter.md` | always, at the start of every task (tier 1) | all | 29 | 0 |
 | `docs/fund/rhythm.md` | planning or reviewing a sprint, writing a standup, or applying the ladder | portfolio-manager | 28 | 0 |
-| `docs/fund/sleeves.md` | checking capital, a sleeve's settings, or whether a sleeve should close | portfolio-manager, risk-manager, quant-researcher | 29 | 0 |
+| `docs/fund/sleeves.md` | checking capital, a sleeve's settings, or whether a sleeve should close | portfolio-manager, risk-manager, quant-researcher | 29 | 1 |
 | `docs/fund/team.md` | you need to know who does what or who may approve something | all | 28 | 0 |
 
 ## Rules
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
 | `docs/rules/changing-rules.md` | proposing, reviewing or making any change to rules, config or sleeves | portfolio-manager, quant-researcher, code-engineer, risk-manager | 18 | 0 |
-| `docs/rules/entry.md` | deciding, checking or changing how a trade is opened | portfolio-manager, risk-manager, quant-researcher, code-engineer | 24 | 0 |
+| `docs/rules/desk.md` | reviewing a desk candidate, checking a desk guardrail, or changing desk.json | portfolio-manager, quant-researcher, risk-manager, event-analyst, code-engineer | 28 | 0 |
+| `docs/rules/entry.md` | deciding, checking or changing how a trade is opened | portfolio-manager, risk-manager, quant-researcher, code-engineer | 24 | 2 |
 | `docs/rules/execution.md` | placing, checking or measuring orders and fills | portfolio-manager, execution-trader, code-engineer, risk-manager | 19 | 0 |
 | `docs/rules/exits.md` | deciding or checking whether an open position should close | portfolio-manager, risk-manager, quant-researcher, code-engineer, execution-trader | 21 | 0 |
 | `docs/rules/learning.md` | you need to know how levers are chosen or how the fund learns from results | portfolio-manager, quant-researcher, code-engineer | 22 | 0 |
@@ -37,23 +38,25 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Playbook
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
-| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 16 | 0 |
+| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 17 | 0 |
 | `docs/playbook/scenarios.md` | choosing or reviewing which approach fits the current market scenario | portfolio-manager, quant-researcher, risk-manager | 28 | 0 |
 
 ## Research
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
-| `docs/research/backtests.md` | judging a strategy against T-bills, or before running a new backtest | portfolio-manager, quant-researcher | 29 | 0 |
+| `docs/research/backtests.md` | judging a strategy against T-bills, or before running a new backtest | portfolio-manager, quant-researcher | 29 | 1 |
 | `docs/research/data-sources.md` | fetching market data or wondering why a source fails | portfolio-manager, quant-researcher, code-engineer, execution-trader | 25 | 0 |
-| `docs/research/event-calendar.md` | adding, checking or sourcing events (earnings, Fed, CPI, jobs) | event-analyst, portfolio-manager, risk-manager | 23 | 0 |
+| `docs/research/event-calendar.md` | adding, checking or sourcing events (earnings, Fed, CPI, jobs) | event-analyst, portfolio-manager, risk-manager | 23 | 1 |
 
 ## Operations
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
 | `docs/ops/alpaca.md` | an Alpaca call fails, or keys or hosts need changing | portfolio-manager, code-engineer, execution-trader | 19 | 0 |
 | `docs/ops/daily-run.md` | running, checking or debugging the daily run, or writing the client debrief | portfolio-manager, execution-trader, risk-manager | 29 | 0 |
+| `docs/ops/desk-run.md` | a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log | portfolio-manager, risk-manager, event-analyst, quant-researcher, execution-trader | 38 | 0 |
 | `docs/ops/docs-system.md` | adding, splitting, moving or editing any md file | all | 24 | 0 |
 | `docs/ops/restore.md` | the project folder is missing or broken | portfolio-manager, code-engineer | 21 | 0 |
+| `docs/ops/sheet-log.md` | writing to or reading the client's Google Sheet log | portfolio-manager, risk-manager, execution-trader | 24 | 0 |
 | `docs/ops/templates/sprint.md` | planning sprints/sprint-NN.md or writing its review | portfolio-manager | 21 | 0 |
 | `docs/ops/templates/standup.md` | writing meetings/<date>.md after the 3:40 pm run | portfolio-manager | 20 | 0 |
 
@@ -69,17 +72,20 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 - `docs/lessons/L09-levers.md`: Learn widths and deltas with a bandit and shadow books; keep limits and exits fixed. *(for: portfolio-manager, quant-researcher, code-engineer)*
 - `docs/lessons/L10-adjusted-prices.md`: Option strikes live in raw prices; a result far above the base rate is a bug until shown otherwise. *(for: quant-researcher, code-engineer)*
 - `docs/lessons/L11-sleeves.md`: Split capital into sleeves with their own state and a T-bill reserve; close sleeves that trail T-bills. *(for: portfolio-manager, risk-manager)*
+- `docs/lessons/L12-cheap-ping.md`: Run deterministic checks in Python or a shell loop; start an LLM only for decisions. *(for: portfolio-manager, code-engineer)*
+- `docs/lessons/L13-keep-client-orders.md`: A client-requested order is changed only on the client's say-so; tell them about any change. *(for: portfolio-manager, execution-trader)*
 - `docs/lessons/TEMPLATE.md`: Header and three lines: evidence, lesson, action. *(for: portfolio-manager, quant-researcher)*
 
 ## Records (read only the ones you need)
 - Current sprint: `sprints/sprint-01.md`
-- Recent standups: none yet
+- Recent standups: `meetings/2026-12-20.md`
 - Seat ledgers and archives: `seats/<seat>/LEDGER.md`, `seats/<seat>/archive/`
 
 ## Tier 3: code and data
 | File | What |
 |---|---|
 | `run_daily.py` | One daily run of a DUET_FIN option sleeve (ANT by default, SPY with --sleeve SPY): quotes, rules R1-R17, paper |
+| `run_desk.py` | DUET_FIN desk v2: a cheap, deterministic ping that wakes the LLM team only when a guardrail or a decision need |
 | `allocate.py` | DUET_FIN reserve sleeve: keep about $25,000 of the paper fund in SGOV (0-3 month T-bill ETF). |
 | `pack.py` | Pack the whole fund (code, docs, seat folders, every sleeve's state and logs) into one restore bundle. |
 | `antpaper/alpaca.py` | Alpaca paper account: market data and paper orders (paper-api only; it cannot touch real money). |
@@ -89,10 +95,15 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 | `antpaper/learner.py` | R17 - learning which lever settings work (a bandit, the simplest kind of reinforcement learning). |
 | `antpaper/pricing.py` | Black-Scholes helpers (no external dependencies). |
 | `antpaper/strategy.py` | Deterministic entry and exit rules. Same inputs -> same decision, every time. |
+| `antpaper/vrp.py` | Desk v2 (rules 2.0.0): VRP credit-spread screener, JSON decision gate, and automatic exits. |
+| `ops/dashboard_data.py` | Client dashboard data: fund history, summary, sleeves and every trade, as {rows, meta} JSON files. |
+| `ops/dashboard_docs.py` | Write the client dashboard's dataset documents after the daily upload (dashboard 749281c5-ff70-4ddd-afb2-0a6a7 |
 | `ops/docs.py` | DUET_FIN docs system: small files with headers, per-seat reading maps, and the self-evolving APPENDIX.md. |
 | `ops/fund_report.py` | Client debrief numbers: fund equity, today's %, since start vs T-bills, and each sleeve's last action. |
 | `ops/promote.py` | DUET_FIN capability ladder: apply the sprint review's scores to each seat's model and reasoning effort. |
+| `ops/test_trade.py` | Client-requested TEST trades on the Alpaca paper account, kept out of the sleeves' books and the learner. |
 | `research/backtest.py` | DUET_FIN research: weekly (about 7-day) credit spreads on real historical option prices (Alpaca daily bars). |
+| `tests/test_desk.py` | Desk v2 tests: VRP screen, hard gate, spread pairing, automatic exits (no network). |
 | `tests/test_docs.py` | Docs system tests: headers and limits, the self-evolving appendix, ledger rotation, boot, fund report. |
 | `tests/test_rules.py` | Rule, execution and learner tests on a synthetic Cboe-format chain. Run: python3 -m pytest -q tests |
 | `config.json`, `sleeves/*.json` | Rule settings (ANT base; sleeve overrides) |

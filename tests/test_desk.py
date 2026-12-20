@@ -1,0 +1,129 @@
+"""Desk v2 tests: VRP screen, hard gate, spread pairing, automatic exits (no network)."""
+import datetime as dt
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+from antpaper import vrp  # noqa: E402
+
+CFG = json.load(open(os.path.join(HERE, "desk.json")))
+TODAY = dt.date(2026, 12, 21)
+EXP = (TODAY + dt.timedelta(days=35)).isoformat()
+
+
+def chain(iv=0.30, expiry=EXP, spread=0.04):
+    out = []
+    for k in range(80, 101):
+        mid = 0.2 * (k - 80) + 0.4
+        out.append({"symbol": f"XYZ{expiry[2:4]}{expiry[5:7]}{expiry[8:10]}P{k * 1000:08d}", "expiry": expiry, "right": "P",
+                    "strike": float(k), "bid": round(mid - spread / 2, 2), "ask": round(mid + spread / 2, 2), "iv": iv,
+                    "delta": -(0.05 + 0.02 * (k - 80))})
+    return out
+
+
+def closes(step=0.1, n=60):
+    return [94 + step * i for i in range(n)]
+
+
+def snap(**kw):
+    return {"spot": 100.0, "asof": "2026-12-21 15:40", "options": chain(**kw)}
+
+
+def cfg_xyz():
+    return {**CFG, "universe": CFG["universe"] + [{"symbol": "XYZ", "sector": "Test Sector", "width": 5}]}
+
+
+def test_rv_and_iv_interpolation():
+    flat = [100.0] * 40
+    assert vrp.realized_vol(flat, 30) == 0
+    assert vrp.realized_vol([100.0] * 10, 30) is None
+    opts = chain(iv=0.20, expiry=(TODAY + dt.timedelta(days=21)).isoformat()) + chain(iv=0.40, expiry=(TODAY + dt.timedelta(days=42)).isoformat())
+    iv = vrp.iv_30(opts, 100.0, TODAY, 30)
+    assert 0.28 < iv < 0.34   # between 20% and 40%, in total variance
+
+
+def test_screen_finds_bull_put_spread_when_vrp_and_trend_ok():
+    m, cands = vrp.screen(snap(), closes(), TODAY, cfg_xyz(), "XYZ")
+    assert m["iv_rv_spread"] >= 0.03 and m["trend"] == "up"
+    assert len(cands) == 1
+    c = cands[0]
+    assert c["strategy"] == "BULL_PUT_SPREAD" and 30 <= c["dte"] <= 45
+    assert c["short_strike"] == 87.0 and c["long_strike"] == 82.0 and 0.15 <= abs(c["short_delta"]) <= 0.25
+    assert c["credit_limit"] >= 0.15 * 5 and c["max_loss_per_contract"] == round((5 - c["credit_limit"]) * 100 + 1.3, 2)
+
+
+def test_screen_vetoes_without_vrp_or_trend_or_liquidity():
+    m, c = vrp.screen(snap(iv=0.02), closes(), TODAY, cfg_xyz(), "XYZ")   # IV below RV: no trade
+    assert c == [] and "no trade" in m["reasons"][0]
+    m, c = vrp.screen(snap(), closes()[::-1][:60][::-1][:5] + [100.0] * 55, TODAY, cfg_xyz(), "XYZ")   # flat tape: no clear structure
+    assert c == [] and m["trend"] == "mixed"
+    m, c = vrp.screen(snap(spread=1.0), closes(), TODAY, cfg_xyz(), "XYZ")   # wide bid-ask
+    assert c == []
+    m, c = vrp.screen(snap(), closes(n=20), TODAY, cfg_xyz(), "XYZ")   # too little history for RV30
+    assert c == [] and m["iv_rv_spread"] is None
+
+
+def approve(c, **kw):
+    d = {"ticker": c["ticker"], "strategy": c["strategy"], "expiration": c["expiration"], "short_strike": c["short_strike"],
+         "long_strike": c["long_strike"], "decision": "APPROVE", "confidence_score": 70, "binary_catalyst_detected": False,
+         "sector": c["sector"], "veto_reasons": [], "concise_rationale": "VRP is positive and the strikes sit below support."}
+    d.update(kw)
+    return d
+
+
+def test_gate_sizes_by_two_percent_and_heat():
+    _, (c,) = vrp.screen(snap(), closes(), TODAY, cfg_xyz(), "XYZ")
+    ok, why, n = vrp.gate(approve(c), [c], [], 100000, CFG)
+    assert ok and n == int(2000 // c["max_loss_per_contract"]) == 4
+    ok, why, n = vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Other", "max_loss": 9000}], 100000, CFG)   # heat cap leaves $1,000
+    assert ok and n == 2
+    ok, why, n = vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Other", "max_loss": 9900}], 100000, CFG)
+    assert not ok and "heat" in why[0]
+    ok, why, n = vrp.gate(approve(c), [c], [], 10000, CFG)   # $10k account: one contract risks $403 > $200
+    assert not ok and "2% cap" in why[0]
+
+
+def test_gate_vetoes():
+    _, (c,) = vrp.screen(snap(), closes(), TODAY, cfg_xyz(), "XYZ")
+    assert not vrp.gate(approve(c, decision="VETO", veto_reasons=["earnings"]), [c], [], 100000, CFG)[0]
+    assert "binary" in vrp.gate(approve(c, binary_catalyst_detected=True), [c], [], 100000, CFG)[1][0]
+    assert "not a screened candidate" in vrp.gate(approve(c, short_strike=86.0), [c], [], 100000, CFG)[1][0]
+    assert "sector" in vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Test Sector", "max_loss": 100}], 100000, CFG)[1][0]
+    assert "already holding" in vrp.gate(approve(c), [c], [{"ticker": "XYZ", "sector": "Else", "max_loss": 100}], 100000, CFG)[1][0]
+    bad = approve(c)
+    del bad["sector"]
+    assert "schema" in vrp.gate(bad, [c], [], 100000, CFG)[1][0]
+    assert vrp.validate(approve(c, strategy="LONG_CALL")) and vrp.validate(approve(c, confidence_score=300))
+    assert vrp.validate(approve(c, decision="VETO"))   # a veto must say why
+
+
+def pos(sym, qty, avg):
+    return {"asset_class": "us_option", "symbol": sym, "qty": str(qty), "avg_entry_price": str(avg)}
+
+
+def test_spreads_from_positions_pairs_and_alarms():
+    sp, al = vrp.spreads_from_positions([pos("SPY270125P00400000", -2, 1.50), pos("SPY270125P00395000", 2, 0.60),
+                                         {"asset_class": "us_equity", "symbol": "SGOV", "qty": "249", "avg_entry_price": "100"}], CFG)
+    assert al == [] and len(sp) == 1
+    s = sp[0]
+    assert s["contracts"] == 2 and s["width"] == 5 and s["entry_credit"] == 0.9 and s["max_loss"] == 820.0
+    sp, al = vrp.spreads_from_positions([pos("SPY270125P00400000", -1, 1.50)], CFG)   # a naked short is an alarm
+    assert sp == [] and "defined-risk" in al[0]
+    sp, al = vrp.spreads_from_positions([pos("SPY270125P00400000", -1, 1.50), pos("SPY270125P00405000", 1, 2.0)], CFG)   # long above a short put
+    assert sp == [] and "does not cover" in al[0]
+
+
+def test_exit_signals():
+    s = {"short_symbol": "S", "long_symbol": "L", "entry_credit": 1.0, "expiry": (TODAY + dt.timedelta(days=20)).isoformat()}
+
+    def q(cost):   # cost to close = short mid - long mid (the long leg is worth $0.01)
+        return {"S": {"bid": cost + 0.01, "ask": cost + 0.01}, "L": {"bid": 0.01, "ask": 0.01}}
+    assert vrp.exit_signal(s, q(0.45), TODAY, CFG)[0] == "TAKE_PROFIT"
+    assert vrp.exit_signal(s, q(0.60), TODAY, CFG) is None
+    assert vrp.exit_signal(s, q(2.80), TODAY, CFG)[0] == "STOP_LOSS"
+    assert vrp.exit_signal(s, q(2.70), TODAY, CFG) is None
+    s7 = {**s, "expiry": (TODAY + dt.timedelta(days=7)).isoformat()}
+    assert vrp.exit_signal(s7, q(0.9), TODAY, CFG)[0] == "DTE_EXIT"
+    assert vrp.exit_signal(s, {"S": {"bid": 0, "ask": 0}}, TODAY, CFG) is None   # no quote: do nothing, never guess

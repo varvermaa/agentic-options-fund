@@ -57,10 +57,11 @@ approach version in your report; the portfolio manager records it in `seats/code
 - `docs/ops/restore.md`: the project folder is missing or broken
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails
 - `docs/rules/changing-rules.md`: proposing, reviewing or making any change to rules, config or sleeves
+- `docs/rules/desk.md`: reviewing a desk candidate, checking a desk guardrail, or changing desk.json
 - `docs/rules/entry.md`: deciding, checking or changing how a trade is opened
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close
 - `docs/rules/learning.md`: you need to know how levers are chosen or how the fund learns from results
-- Lessons for you (4): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (5): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->

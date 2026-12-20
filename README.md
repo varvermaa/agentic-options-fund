@@ -12,6 +12,11 @@ any host except the paper trading and market-data APIs.
 
 ## What it does
 
+- **Desk v2 (30-45 DTE VRP credit spreads)** ([docs/rules/desk.md](docs/rules/desk.md)): trades only when 30-day implied vol beats
+  realized vol by 3+ points; 2% risk per trade, 10% total heat, one position per sector; exits at 50% profit, a 1.75x-credit stop or 7 DTE.
+  A deterministic ping (`run_desk.py`, exit code 0 = quiet, 10 = wake) runs every hour and starts the LLM team (catalyst analyst,
+  structure auditor, skeptical risk officer) only when a candidate, an exit or an alarm needs judgment, so quiet hours cost no tokens
+  ([ops/listener.sh](ops/listener.sh) does the same from plain cron). Every decision is logged to a Google Sheet.
 - **Three sleeves, $100k paper capital:** weekly SPY option spreads ($70k), weekly ANT option spreads ($5k), and a
   T-bill reserve in SGOV ($25k). The goal is to beat T-bills after costs and tax, or close.
 - **Deterministic rules R1-R17** ([docs/rules/](docs/rules/)): risk gates, an event calendar, a volatility regime

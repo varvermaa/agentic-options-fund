@@ -59,10 +59,13 @@ approach version in your report; the portfolio manager records it in `seats/risk
 - `docs/fund/sleeves.md`: checking capital, a sleeve's settings, or whether a sleeve should close
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
+- `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
 - `docs/playbook/scenarios.md`: choosing or reviewing which approach fits the current market scenario
 - `docs/research/event-calendar.md`: adding, checking or sourcing events (earnings, Fed, CPI, jobs)
 - `docs/rules/changing-rules.md`: proposing, reviewing or making any change to rules, config or sleeves
+- `docs/rules/desk.md`: reviewing a desk candidate, checking a desk guardrail, or changing desk.json
 - `docs/rules/entry.md`: deciding, checking or changing how a trade is opened
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close

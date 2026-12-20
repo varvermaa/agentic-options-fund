@@ -301,7 +301,7 @@ def write_appendix(today, counts, changes, problems):
           "- Recent standups: " + (", ".join(f"`{rel(p)}`" for p in meets[-5:]) if meets else "none yet"),
           "- Seat ledgers and archives: `seats/<seat>/LEDGER.md`, `seats/<seat>/archive/`"]
     L += ["", "## Tier 3: code and data", "| File | What |", "|---|---|"]
-    code = ["run_daily.py", "allocate.py", "pack.py"] + sorted(rel(p) for p in glob.glob(os.path.join(HERE, "antpaper", "*.py"))
+    code = ["run_daily.py", "run_desk.py", "allocate.py", "pack.py"] + sorted(rel(p) for p in glob.glob(os.path.join(HERE, "antpaper", "*.py"))
                                                            if not p.endswith("__init__.py")) \
         + sorted(rel(p) for p in glob.glob(os.path.join(HERE, "ops", "*.py"))) \
         + sorted(rel(p) for p in glob.glob(os.path.join(HERE, "research", "*.py"))) \

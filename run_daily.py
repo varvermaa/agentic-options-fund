@@ -29,7 +29,8 @@ ET = ZoneInfo("America/New_York")
 SOURCE_FILES = ["config.json", "run_daily.py", "allocate.py", "pack.py", "antpaper/__init__.py", "antpaper/pricing.py",
                 "antpaper/data.py", "antpaper/alpaca.py", "antpaper/execute.py", "antpaper/learner.py", "antpaper/strategy.py",
                 "antpaper/broker.py", "tests/test_rules.py", "ops/promote.py", "ops/docs.py", "ops/fund_report.py",
-                "ops/scorecard.json", "sleeves/SPY.json", "research/backtest.py"]   # code only; pack.py adds docs and state
+                "ops/scorecard.json", "sleeves/SPY.json", "research/backtest.py", "run_desk.py", "desk.json", "antpaper/vrp.py",
+                "ops/test_trade.py", "ops/dashboard_data.py", "ops/dashboard_docs.py", "ops/listener.sh"]   # code only; pack.py adds docs and state
 
 RULES = [
     ("R1", "Risk gates", "At most {max_open_positions} position open; stop trading below ${min_equity:,.0f} equity; no new trades while the kill switch file state/HALT exists."),

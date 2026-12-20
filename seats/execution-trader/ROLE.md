@@ -55,10 +55,12 @@ approach version in your report; the portfolio manager records it in `seats/exec
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/alpaca.md`: an Alpaca call fails, or keys or hosts need changing
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
+- `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close
-- Lessons for you (1): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (2): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->

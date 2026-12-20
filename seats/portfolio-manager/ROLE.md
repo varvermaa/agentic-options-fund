@@ -65,8 +65,10 @@ approach version in your report; the portfolio manager records it in `seats/port
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/alpaca.md`: an Alpaca call fails, or keys or hosts need changing
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
+- `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
 - `docs/ops/restore.md`: the project folder is missing or broken
+- `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
 - `docs/ops/templates/sprint.md`: planning sprints/sprint-NN.md or writing its review
 - `docs/ops/templates/standup.md`: writing meetings/<date>.md after the 3:40 pm run
 - `docs/playbook/changelog.md`: you need the history of playbook and allocation decisions
@@ -75,11 +77,12 @@ approach version in your report; the portfolio manager records it in `seats/port
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails
 - `docs/research/event-calendar.md`: adding, checking or sourcing events (earnings, Fed, CPI, jobs)
 - `docs/rules/changing-rules.md`: proposing, reviewing or making any change to rules, config or sleeves
+- `docs/rules/desk.md`: reviewing a desk candidate, checking a desk guardrail, or changing desk.json
 - `docs/rules/entry.md`: deciding, checking or changing how a trade is opened
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close
 - `docs/rules/learning.md`: you need to know how levers are chosen or how the fund learns from results
 - `docs/rules/rationale.md`: questioning whether a rule makes sense, or before proposing a change
-- Lessons for you (6): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (8): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->

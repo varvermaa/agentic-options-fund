@@ -14,3 +14,4 @@ summary: Dated decisions about approaches and sleeves, with evidence.
 | 2026-12-20 | ANT sleeve opened with rules v1.0-1.3 | Calibrated ANT model; preview runs |
 | 2026-12-20 | Levers learned per scenario (R17) | $5 ANT spreads never fit the risk cap; one trade a week is too slow to learn (L9) |
 | 2026-12-20 | Fund split: SPY $70k / ANT $5k / SGOV $25k | SPY backtest beat T-bills after tax (L11) |
+| 2026-12-20 | Desk v2 (30-45 DTE VRP credit spreads, rules D1-D8) added beside the sleeves; cheap ping | Client directive; default is cash; replace-or-keep is the client's call (sheet: Rule changes) |

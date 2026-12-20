@@ -147,7 +147,7 @@ def option_snapshots(symbol, exp_gte, exp_lte, feed="indicative", state_dir=None
 
 def build_snapshot(symbol, today, cfg, state_dir=None):
     """Fetch everything the rules need and return (snap, history, raw) in the same shape as data.parse_chain."""
-    exp_gte = (today + dt.timedelta(days=1)).isoformat()
+    exp_gte = (today + dt.timedelta(days=cfg.get("fetch_min_dte", 1))).isoformat()
     exp_lte = (today + dt.timedelta(days=cfg["max_dte"] + 3)).isoformat()
     snaps = option_snapshots(symbol, exp_gte, exp_lte, state_dir=state_dir)
     stock = stock_snapshot(symbol, state_dir=state_dir)

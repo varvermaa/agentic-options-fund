@@ -13,7 +13,7 @@ import run_daily  # noqa: E402
 os.chdir(HERE)
 files = list(run_daily.SOURCE_FILES) + ["pack.py", "CLAUDE.md", "AGENT.md", "APPENDIX.md"]
 for pat in ("docs/**/*.md", "seats/**/*.md", ".claude/agents/*.md", "sprints/*", "meetings/*.md",
-            "ops/*.json", "ops/*.jsonl", "sleeves/*.json", "research/*.py", "tests/*.py"):
+            "ops/*.json", "ops/*.jsonl", "meetings/*.json", "sleeves/*.json", "research/*.py", "tests/*.py"):
     files += sorted(p for p in glob.glob(pat, recursive=True) if os.path.isfile(p))
 files += [p for p in glob.glob("state/**/*", recursive=True)
           if os.path.isfile(p) and "/raw/" not in p and p.endswith((".json", ".jsonl", "alpaca_key_id", "HALT"))]
