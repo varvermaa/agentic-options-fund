@@ -73,16 +73,21 @@ def approve(c, **kw):
     return d
 
 
+FLAT = {k: v for k, v in CFG.items() if k != "earned_sizing"}
+
+
 def test_gate_sizes_by_two_percent_and_heat():
     _, (c,) = vrp.screen(snap(), closes(), TODAY, cfg_xyz(), "XYZ")
-    ok, why, n = vrp.gate(approve(c), [c], [], 100000, CFG)
+    ok, why, n = vrp.gate(approve(c), [c], [], 100000, FLAT)
     assert ok and n == int(2000 // c["max_loss_per_contract"]) == 4
-    ok, why, n = vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Other", "max_loss": 9000}], 100000, CFG)   # heat cap leaves $1,000
+    ok, why, n = vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Other", "max_loss": 9000}], 100000, FLAT)   # heat cap leaves $1,000
     assert ok and n == 2
-    ok, why, n = vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Other", "max_loss": 9900}], 100000, CFG)
+    ok, why, n = vrp.gate(approve(c), [c], [{"ticker": "AAA", "sector": "Other", "max_loss": 9900}], 100000, FLAT)
     assert not ok and "heat" in why[0]
-    ok, why, n = vrp.gate(approve(c), [c], [], 10000, CFG)   # $10k account: one contract risks $403 > $200
-    assert not ok and "2% cap" in why[0]
+    ok, why, n = vrp.gate(approve(c), [c], [], 10000, FLAT)   # $10k account: one contract risks $403 > $200
+    assert not ok and "cap" in why[0]
+    ok, why, n = vrp.gate(approve(c), [c], [], 100000, CFG)   # earned sizing: a new scenario starts in probation (0.5% = $500)
+    assert ok and n == 1 and "tier 0" in why[0]
 
 
 def test_gate_vetoes():
@@ -127,3 +132,17 @@ def test_exit_signals():
     s7 = {**s, "expiry": (TODAY + dt.timedelta(days=7)).isoformat()}
     assert vrp.exit_signal(s7, q(0.9), TODAY, CFG)[0] == "DTE_EXIT"
     assert vrp.exit_signal(s, {"S": {"bid": 0, "ask": 0}}, TODAY, CFG) is None   # no quote: do nothing, never guess
+
+
+def test_earned_sizing_ladder():
+    cfg = json.load(open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "desk.json")))
+    k = "BULL_PUT_SPREAD|up"
+    t = lambda *p: [{"scenario": k, "pnl": x} for x in p]
+    assert vrp.earned_risk_frac([], k, cfg)[0] == 0.005                         # probation
+    assert vrp.earned_risk_frac(t(50, 40, 60, -30, 45), k, cfg)[0] == 0.01      # 5 trades, 80% wins
+    assert vrp.earned_risk_frac(t(*([50] * 9 + [-30])), k, cfg)[0] == 0.015
+    assert vrp.earned_risk_frac(t(*([50] * 12 + [-30] * 3)), k, cfg)[0] == 0.015  # 3 straight losses demote a tier
+    assert vrp.earned_risk_frac(t(50, -80, 40, -90, 30), k, cfg)[0] == 0.005    # win rate under 70%: stays in probation
+    other = [{"scenario": "BEAR_CALL_SPREAD|down", "pnl": 50}] * 20
+    assert vrp.earned_risk_frac(other, k, cfg)[0] == 0.005                       # other scenarios do not count
+    assert max(vrp.earned_risk_frac(t(*([50] * 40)), k, cfg)[0], 0) <= cfg["risk_per_trade_frac"]

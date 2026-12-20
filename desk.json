@@ -2,10 +2,26 @@
   "rules_version": "2.0.0",
   "mandate": "Capital preservation; harvest the variance risk premium with defined-risk credit spreads. Default is NO TRADE.",
   "universe": [
-    {"symbol": "SPY", "sector": "Broad Market (S&P 500)", "width": 5},
-    {"symbol": "QQQ", "sector": "Information Technology", "width": 5},
-    {"symbol": "IWM", "sector": "Small Caps (Russell 2000)", "width": 2},
-    {"symbol": "ANT", "sector": "Information Technology", "width": 5}
+    {
+      "symbol": "SPY",
+      "sector": "Broad Market (S&P 500)",
+      "width": 5
+    },
+    {
+      "symbol": "QQQ",
+      "sector": "Information Technology",
+      "width": 5
+    },
+    {
+      "symbol": "IWM",
+      "sector": "Small Caps (Russell 2000)",
+      "width": 2
+    },
+    {
+      "symbol": "ANT",
+      "sector": "Information Technology",
+      "width": 5
+    }
   ],
   "min_dte": 30,
   "max_dte": 45,
@@ -15,7 +31,7 @@
   "min_iv_rv_spread": 0.03,
   "short_delta_min": 0.15,
   "short_delta_max": 0.25,
-  "short_delta_target": 0.20,
+  "short_delta_target": 0.2,
   "trend_fast": 20,
   "trend_slow": 50,
   "min_bid": 0.05,
@@ -25,15 +41,40 @@
   "slippage_frac": 0.25,
   "commission_per_contract": 0.65,
   "risk_per_trade_frac": 0.02,
-  "max_heat_frac": 0.10,
+  "max_heat_frac": 0.1,
   "max_positions_per_sector": 1,
   "take_profit_frac": 0.5,
   "stop_loss_mult": 1.75,
   "exit_dte": 7,
   "trade_window_min": 30,
-  "chase_fracs": [0.25, 0.375, 0.5],
+  "chase_fracs": [
+    0.25,
+    0.375,
+    0.5
+  ],
   "chase_wait_sec": 60,
   "chase_poll_sec": 5,
   "exit_extra_ticks": 2,
-  "order_prefix": "DESK-"
+  "order_prefix": "DESK-",
+  "earned_sizing": {
+    "probation_risk_frac": 0.005,
+    "tiers": [
+      {
+        "min_trades": 5,
+        "risk_frac": 0.01
+      },
+      {
+        "min_trades": 10,
+        "risk_frac": 0.015
+      },
+      {
+        "min_trades": 15,
+        "risk_frac": 0.02
+      }
+    ],
+    "min_win_rate": 0.7,
+    "min_profit_factor": 1.5,
+    "demote_after_losses": 3,
+    "demote_window": 5
+  }
 }

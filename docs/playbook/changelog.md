@@ -16,3 +16,4 @@ summary: Dated decisions about approaches and sleeves, with evidence.
 | 2026-12-20 | Fund split: SPY $70k / ANT $5k / SGOV $25k | SPY backtest beat T-bills after tax (L11) |
 | 2026-12-20 | Desk v2 (30-45 DTE VRP credit spreads, rules D1-D8) added beside the sleeves; cheap ping | Client directive; default is cash; replace-or-keep is the client's call (sheet: Rule changes) |
 | 2026-12-20 | Benchmark raised: S&P 500 target, T-bills floor | Client: only worth investing if the fund can beat the index; hard limits unchanged |
+| 2026-12-20 | Earned sizing on the desk: 0.5% probation, up to 2% per scenario | Client: bigger bets only after consistent wins in similar scenarios |

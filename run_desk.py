@@ -185,6 +185,14 @@ def position_row(day, client_id, c, n, credit, max_loss, scenario, lever):
 
 
 # ---------------------------------------------------------------- exits (no LLM)
+def closed_trades():
+    """Closed desk trades (scenario, net pnl) that earn or lose sizing tiers."""
+    p = os.path.join(STATE, "closed.jsonl")
+    if not os.path.exists(p):
+        return []
+    return [json.loads(l) for l in open(p) if l.strip()]
+
+
 def run_exits(spreads, cfg, today, dry):
     done = []
     if not spreads:
@@ -212,6 +220,10 @@ def run_exits(spreads, cfg, today, dry):
             item["debit"] = debit
             pnl = round((s["entry_credit"] - debit) * 100 * s["contracts"], 2)
             item["pnl_before_fees"] = pnl
+            fees = round(4 * cfg["commission_per_contract"] * s["contracts"], 2)
+            with open(os.path.join(STATE, "closed.jsonl"), "a") as f:
+                f.write(json.dumps({"date": today.isoformat(), "ticker": s["ticker"], "scenario": entry.get("scenario", ""),
+                                    "pnl": round(pnl - fees, 2), "rule": code, "contracts": s["contracts"]}) + "\n")
             queue_add({"op": "update", "tab": "Positions & exits", "match_col": "C", "match": entry.get("client_order_id", ""),
                        "cells": {"O": today.isoformat(), "P": f"{code}: {why}", "Q": debit}})
             queue_rows("Orders & fills", order_row(today, cid, res.get("order_id"), f"Buy {s['short_symbol']} / Sell {s['long_symbol']}",
@@ -250,7 +262,7 @@ def screen_all(cfg, today, equity, spreads, dry):
             probe = {"ticker": c["ticker"], "strategy": c["strategy"], "expiration": c["expiration"], "short_strike": c["short_strike"],
                      "long_strike": c["long_strike"], "decision": "APPROVE", "confidence_score": 0, "binary_catalyst_detected": False,
                      "sector": c["sector"], "veto_reasons": [], "concise_rationale": "pre-gate"}
-            ok, why, n = vrp.gate(probe, [c], risk_rows, equity, cfg)
+            ok, why, n = vrp.gate(probe, [c], risk_rows, equity, cfg, closed_trades())
             if ok:
                 cands.append({**c, "max_contracts": n, "metrics": {k: m.get(k) for k in ("trend", "sma_fast", "sma_slow", "low20", "high20", "spot")}})
             else:
@@ -385,7 +397,7 @@ def cmd_execute(a):
     equity = float(acct["equity"])
     spreads, _ = managed_book(alpaca.positions(), cfg)
     window, _ = in_window(clock, cfg, now)
-    ok, why, n = vrp.gate(d, screen["candidates"], open_risk_rows(spreads, cfg), equity, cfg)
+    ok, why, n = vrp.gate(d, screen["candidates"], open_risk_rows(spreads, cfg), equity, cfg, closed_trades())
     m = screen["metrics"].get(d.get("ticker") if isinstance(d, dict) else "", {}) if isinstance(d, dict) else {}
     c = next((c for c in screen["candidates"] if isinstance(d, dict) and c["ticker"] == d.get("ticker") and c["strategy"] == d.get("strategy")), None)
     if os.path.exists(os.path.join(STATE, "HALT")):
@@ -426,7 +438,7 @@ def cmd_execute(a):
         credit = round(res["net"], 2)
         max_loss = round((c["width"] - credit) * 100 * n + 2 * cfg["commission_per_contract"] * n, 2)
         book = jload(os.path.join(STATE, "book.json"), {})
-        book[f"{c['short_symbol']}|{c['long_symbol']}"] = {"client_order_id": cid, "date": today.isoformat(), "credit": credit, "contracts": n}
+        book[f"{c['short_symbol']}|{c['long_symbol']}"] = {"client_order_id": cid, "date": today.isoformat(), "credit": credit, "contracts": n, "scenario": vrp.scenario_key(c)}
         jsave(os.path.join(STATE, "book.json"), book)
         queue_rows("Orders & fills", order_row(today, cid, res["order_id"], legs_txt, n, res["ladder"][0], credit, "filled", res.get("filled_at"), "Desk entry"))
         queue_rows("Positions & exits", position_row(today, cid, c, n, credit, max_loss, scen, lever))

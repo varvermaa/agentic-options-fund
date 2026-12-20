@@ -17,7 +17,7 @@ premium (VRP) with defined-risk credit spreads. **Default is NO TRADE.** Univers
 | D1 | VRP gate: 30-day ATM implied vol minus 30-day realized vol >= 3 vol points; no IV or RV (ANT's first 30 days) = no trade. |
 | D2 | Structure by trend (price vs 20/50-day averages): up = bull put spread, down = bear call spread, mixed = no trade. |
 | D3 | Contract: 30-45 DTE, short leg 0.15-0.25 delta nearest 0.20, long leg one width away; every leg bid >= $0.05 and bid-ask within $0.15 or 15% of mid. |
-| D4 | Credit after 25% slippage >= 15% of width; size so max loss (with fees) <= 2% of account equity. |
+| D4 | Credit after 25% slippage >= 15% of width; size so max loss (with fees) <= the **earned** risk cap (below), never above 2% of equity. |
 | D5 | Portfolio heat: all open max losses (desk, sleeves, tests) <= 10% of equity. |
 | D6 | One open position per sector and per ticker. |
 | D7 | Exits run automatically in the ping: 50% of credit kept, loss of 1.75x credit, or 7 DTE. Unfilled exits retry each ping. |
@@ -26,3 +26,10 @@ premium (VRP) with defined-risk credit spreads. **Default is NO TRADE.** Univers
 Alarms that wake the LLM: a leg without its cover, heat over the cap, equity 15% below $100,000 (creates the
 desk HALT file), a failed exit. A decision is a JSON object (schema in `antpaper/vrp.py`); the gate only accepts
 a candidate Python screened. Logged to the Google Sheet (Decisions, Orders & fills, Positions & exits).
+
+## Earned sizing (client rule, 2026-12-20): bigger bets only after proven wins in the same scenario
+Scenario = structure + trend (e.g. `BULL_PUT_SPREAD|up`). Every scenario starts in **probation at 0.5% of equity** per trade.
+It moves up only on its own closed desk trades (`state/desk/closed.jsonl`, net of fees): 5 trades = 1.0%, 10 = 1.5%,
+15 = 2.0%, each needing a win rate >= 70% and profit factor >= 1.5. Three straight losses, or a negative sum over the last 5,
+drops it one tier. 2% stays the ceiling: raising it needs the client's explicit word. Code: `vrp.earned_risk_frac`.
+The weekly sleeves keep their own sizing and learner (R8, R17) for now.

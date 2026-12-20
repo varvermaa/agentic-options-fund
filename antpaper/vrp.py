@@ -186,7 +186,42 @@ def validate(d):
     return errs
 
 
-def gate(d, candidates, open_spreads, equity, cfg):
+# ---------------------------------------------------------------- earned sizing
+def scenario_key(c):
+    """Scenario a trade belongs to for sizing: structure and trend (e.g. BULL_PUT_SPREAD|up)."""
+    return f"{c['strategy']}|{(c.get('metrics') or {}).get('trend', '?')}"
+
+
+def earned_risk_frac(trades, key, cfg):
+    """Risk fraction this scenario has earned. New scenarios start in probation; each tier needs N closed trades in
+    the same scenario with a win rate and profit factor above the bars; a run of losses drops it one tier.
+    Never above cfg['risk_per_trade_frac'] (the client's hard cap)."""
+    e = cfg.get("earned_sizing")
+    cap = cfg["risk_per_trade_frac"]
+    if not e:
+        return cap, "no earned-sizing rules: flat cap"
+    own = [t for t in trades if t.get("scenario") == key]
+    wins = [t["pnl"] for t in own if t["pnl"] > 0]
+    losses = [-t["pnl"] for t in own if t["pnl"] <= 0]
+    tier, frac = 0, e["probation_risk_frac"]
+    if own:
+        wr = len(wins) / len(own)
+        pf = (sum(wins) / sum(losses)) if losses else float("inf")
+        if wr >= e["min_win_rate"] and pf >= e["min_profit_factor"]:
+            for i, t in enumerate(sorted(e["tiers"], key=lambda t: t["min_trades"]), 1):
+                if len(own) >= t["min_trades"]:
+                    tier, frac = i, t["risk_frac"]
+    recent = own[-e["demote_window"]:]
+    if tier > 0 and sum(1 for t in own[-e["demote_after_losses"]:] if t["pnl"] <= 0) >= e["demote_after_losses"] \
+            or (tier > 0 and recent and sum(t["pnl"] for t in recent) < 0):
+        tier -= 1
+        tiers = sorted(e["tiers"], key=lambda t: t["min_trades"])
+        frac = tiers[tier - 1]["risk_frac"] if tier > 0 else e["probation_risk_frac"]
+    frac = min(frac, cap)
+    return frac, f"{key}: {len(own)} closed trade(s), tier {tier}, risk {frac * 100:.1f}% of equity (cap {cap * 100:.0f}%)"
+
+
+def gate(d, candidates, open_spreads, equity, cfg, trades=None):
     """Hard guardrails. Returns (ok, reasons, contracts)."""
     errs = validate(d)
     if errs:
@@ -206,10 +241,11 @@ def gate(d, candidates, open_spreads, equity, cfg):
     same = sum(1 for s in open_spreads if s.get("sector") == c["sector"])
     if same >= cfg["max_positions_per_sector"]:
         reasons.append(f"sector {c['sector']} already has {same} open position(s)")
-    cap = cfg["risk_per_trade_frac"] * equity
+    frac, tier_note = earned_risk_frac(trades or [], scenario_key(c), cfg)
+    cap = frac * equity
     n = int(cap // c["max_loss_per_contract"])
     if n < 1:
-        reasons.append(f"one contract risks ${c['max_loss_per_contract']:,.0f} > 2% cap ${cap:,.0f}")
+        reasons.append(f"one contract risks ${c['max_loss_per_contract']:,.0f} > earned cap ${cap:,.0f} ({tier_note})")
     heat = sum(s["max_loss"] for s in open_spreads)
     if n >= 1 and heat + n * c["max_loss_per_contract"] > cfg["max_heat_frac"] * equity:
         n = int((cfg["max_heat_frac"] * equity - heat) // c["max_loss_per_contract"])
@@ -217,7 +253,7 @@ def gate(d, candidates, open_spreads, equity, cfg):
             reasons.append(f"portfolio heat ${heat:,.0f} leaves no room under the 10% cap ${cfg['max_heat_frac'] * equity:,.0f}")
     if reasons:
         return False, reasons, 0
-    return True, [f"{n} contract(s): max loss ${n * c['max_loss_per_contract']:,.0f} <= 2% cap ${cap:,.0f}; "
+    return True, [f"{n} contract(s): max loss ${n * c['max_loss_per_contract']:,.0f} <= earned cap ${cap:,.0f} [{tier_note}]; "
                   f"heat after ${heat + n * c['max_loss_per_contract']:,.0f} <= ${cfg['max_heat_frac'] * equity:,.0f}"], n
 
 
