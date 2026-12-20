@@ -40,7 +40,7 @@
   "min_credit_frac": 0.15,
   "slippage_frac": 0.25,
   "commission_per_contract": 0.65,
-  "risk_per_trade_frac": 0.02,
+  "risk_per_trade_frac": 0.1,
   "max_heat_frac": 0.1,
   "max_positions_per_sector": 1,
   "take_profit_frac": 0.5,
@@ -61,15 +61,23 @@
     "tiers": [
       {
         "min_trades": 5,
-        "risk_frac": 0.01
+        "risk_frac": 0.02
       },
       {
         "min_trades": 10,
-        "risk_frac": 0.015
+        "risk_frac": 0.04
       },
       {
         "min_trades": 15,
-        "risk_frac": 0.02
+        "risk_frac": 0.06
+      },
+      {
+        "min_trades": 25,
+        "risk_frac": 0.08
+      },
+      {
+        "min_trades": 40,
+        "risk_frac": 0.1
       }
     ],
     "min_win_rate": 0.7,

@@ -432,7 +432,7 @@ def cmd_execute(a):
     day = day_load(today)
     queue_rows("Decisions", decision_row(today, c["ticker"], c["sector"], c["strategy"], c["expiration"], c["short_strike"], c["long_strike"], n,
                                           "APPROVE", d["confidence_score"], False, [], d["concise_rationale"],
-                                          "D1 VRP, D2 structure, D3 liquidity, D4 2% risk, D5 10% heat, D6 sector", m, c["credit_limit"],
+                                          "D1 VRP, D2 structure, D3 liquidity, D4 earned risk, D5 10% heat, D6 sector", m, c["credit_limit"],
                                           c["max_loss_per_contract"], c["breakeven"], lever))
     if res["status"] == "filled":
         credit = round(res["net"], 2)

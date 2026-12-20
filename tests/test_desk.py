@@ -73,7 +73,7 @@ def approve(c, **kw):
     return d
 
 
-FLAT = {k: v for k, v in CFG.items() if k != "earned_sizing"}
+FLAT = {**{k: v for k, v in CFG.items() if k != "earned_sizing"}, "risk_per_trade_frac": 0.02}
 
 
 def test_gate_sizes_by_two_percent_and_heat():
@@ -139,9 +139,9 @@ def test_earned_sizing_ladder():
     k = "BULL_PUT_SPREAD|up"
     t = lambda *p: [{"scenario": k, "pnl": x} for x in p]
     assert vrp.earned_risk_frac([], k, cfg)[0] == 0.005                         # probation
-    assert vrp.earned_risk_frac(t(50, 40, 60, -30, 45), k, cfg)[0] == 0.01      # 5 trades, 80% wins
-    assert vrp.earned_risk_frac(t(*([50] * 9 + [-30])), k, cfg)[0] == 0.015
-    assert vrp.earned_risk_frac(t(*([50] * 12 + [-30] * 3)), k, cfg)[0] == 0.015  # 3 straight losses demote a tier
+    assert vrp.earned_risk_frac(t(50, 40, 60, -30, 45), k, cfg)[0] == 0.02      # 5 trades, 80% wins
+    assert vrp.earned_risk_frac(t(*([50] * 9 + [-30])), k, cfg)[0] == 0.04
+    assert vrp.earned_risk_frac(t(*([50] * 12 + [-30] * 3)), k, cfg)[0] == 0.04  # tier 3 (6%), 3 straight losses demote to 4%
     assert vrp.earned_risk_frac(t(50, -80, 40, -90, 30), k, cfg)[0] == 0.005    # win rate under 70%: stays in probation
     other = [{"scenario": "BEAR_CALL_SPREAD|down", "pnl": 50}] * 20
     assert vrp.earned_risk_frac(other, k, cfg)[0] == 0.005                       # other scenarios do not count

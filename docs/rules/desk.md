@@ -5,7 +5,7 @@ owner: portfolio-manager
 audience: [portfolio-manager, quant-researcher, risk-manager, event-analyst, code-engineer]
 read_when: reviewing a desk candidate, checking a desk guardrail, or changing desk.json
 updated: 2026-12-20
-summary: Screen for IV30 minus RV30 of 3+ points, credit spreads only, 2% per trade, 10% total heat, one per sector, automatic exits.
+summary: Screen for IV30 minus RV30 of 3+ points, credit spreads only, earned per-trade risk (cap 10%), 10% total heat, one per sector, automatic exits.
 ---
 # Desk v2 (rules 2.0.0, `desk.json`, `antpaper/vrp.py`)
 
@@ -17,7 +17,7 @@ premium (VRP) with defined-risk credit spreads. **Default is NO TRADE.** Univers
 | D1 | VRP gate: 30-day ATM implied vol minus 30-day realized vol >= 3 vol points; no IV or RV (ANT's first 30 days) = no trade. |
 | D2 | Structure by trend (price vs 20/50-day averages): up = bull put spread, down = bear call spread, mixed = no trade. |
 | D3 | Contract: 30-45 DTE, short leg 0.15-0.25 delta nearest 0.20, long leg one width away; every leg bid >= $0.05 and bid-ask within $0.15 or 15% of mid. |
-| D4 | Credit after 25% slippage >= 15% of width; size so max loss (with fees) <= the **earned** risk cap (below), never above 2% of equity. |
+| D4 | Credit after 25% slippage >= 15% of width; size so max loss (with fees) <= the **earned** risk cap (below), never above the 10% ceiling. |
 | D5 | Portfolio heat: all open max losses (desk, sleeves, tests) <= 10% of equity. |
 | D6 | One open position per sector and per ticker. |
 | D7 | Exits run automatically in the ping: 50% of credit kept, loss of 1.75x credit, or 7 DTE. Unfilled exits retry each ping. |
@@ -29,7 +29,7 @@ a candidate Python screened. Logged to the Google Sheet (Decisions, Orders & fil
 
 ## Earned sizing (client rule, 2026-12-20): bigger bets only after proven wins in the same scenario
 Scenario = structure + trend (e.g. `BULL_PUT_SPREAD|up`). Every scenario starts in **probation at 0.5% of equity** per trade.
-It moves up only on its own closed desk trades (`state/desk/closed.jsonl`, net of fees): 5 trades = 1.0%, 10 = 1.5%,
-15 = 2.0%, each needing a win rate >= 70% and profit factor >= 1.5. Three straight losses, or a negative sum over the last 5,
-drops it one tier. 2% stays the ceiling: raising it needs the client's explicit word. Code: `vrp.earned_risk_frac`.
+It moves up only on its own closed desk trades (`state/desk/closed.jsonl`, net of fees): 5 trades = 2%, 10 = 4%,
+15 = 6%, 25 = 8%, 40 = 10%, each needing a win rate >= 70% and profit factor >= 1.5. Three straight losses, or a negative sum over the last 5,
+drops it one tier. The client raised the ceiling from 2% to 10% on 2026-12-20; any further rise needs their explicit word. At a 10% tier one trade can use all of the 10% portfolio heat (D5), so only one such spread fits at a time. Code: `vrp.earned_risk_frac`.
 The weekly sleeves keep their own sizing and learner (R8, R17) for now.

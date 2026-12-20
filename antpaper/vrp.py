@@ -3,7 +3,7 @@
 Pure functions, no network: the runner (run_desk.py) fetches data and places orders.
 - screen(): candidates where IV30 - RV30 >= 3 vol points, 30-45 DTE, short leg 0.15-0.25 delta, liquid legs.
 - validate(): the strict JSON decision schema the agents must return.
-- gate(): hard guardrails no agent can override: 2% risk per trade, 10% portfolio heat, 1 position per
+- gate(): hard guardrails no agent can override: earned risk per trade (cap 10%), 10% portfolio heat, 1 position per
   sector, the decision must match a screened candidate, no binary catalyst.
 - spreads_from_positions() + exit_signal(): rebuild spreads from the broker's positions and close at
   50% of max profit, a loss of 1.75x the credit, or 7 days to expiry. Unpaired legs are an alarm.
