@@ -33,3 +33,6 @@ It moves up only on its own closed desk trades (`state/desk/closed.jsonl`, net o
 9 = 6%, 12 = 8%, 15 = 10%, each needing a win rate >= 70% and profit factor >= 1.5. Three straight losses, or a negative sum over the last 5,
 drops it one tier. The client raised the ceiling from 2% to 10% on 2026-12-20; any further rise needs their explicit word. At a 10% tier one trade can use all of the 10% portfolio heat (D5), so only one such spread fits at a time. Code: `vrp.earned_risk_frac`.
 The weekly sleeves keep their own sizing and learner (R8, R17) for now.
+**Review date 2027-01-21 (client instruction, 2026-12-20):** after one month of live trading, the portfolio manager reviews the team's
+record (trades closed, win rate, return vs T-bills and the S&P 500, any L13-type mistakes). If it is proven, the client may extend the
+ladder from 15 to 40 trades per top tier. Until then the ladder stays as above; no seat may change it.

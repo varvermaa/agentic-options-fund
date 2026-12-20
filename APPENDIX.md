@@ -28,7 +28,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
 | `docs/rules/changing-rules.md` | proposing, reviewing or making any change to rules, config or sleeves | portfolio-manager, quant-researcher, code-engineer, risk-manager | 18 | 0 |
-| `docs/rules/desk.md` | reviewing a desk candidate, checking a desk guardrail, or changing desk.json | portfolio-manager, quant-researcher, risk-manager, event-analyst, code-engineer | 35 | 0 |
+| `docs/rules/desk.md` | reviewing a desk candidate, checking a desk guardrail, or changing desk.json | portfolio-manager, quant-researcher, risk-manager, event-analyst, code-engineer | 38 | 0 |
 | `docs/rules/entry.md` | deciding, checking or changing how a trade is opened | portfolio-manager, risk-manager, quant-researcher, code-engineer | 24 | 2 |
 | `docs/rules/execution.md` | placing, checking or measuring orders and fills | portfolio-manager, execution-trader, code-engineer, risk-manager | 19 | 0 |
 | `docs/rules/exits.md` | deciding or checking whether an open position should close | portfolio-manager, risk-manager, quant-researcher, code-engineer, execution-trader | 21 | 0 |
@@ -38,7 +38,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Playbook
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
-| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 21 | 0 |
+| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 22 | 0 |
 | `docs/playbook/scenarios.md` | choosing or reviewing which approach fits the current market scenario | portfolio-manager, quant-researcher, risk-manager | 28 | 0 |
 
 ## Research
