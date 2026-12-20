@@ -15,3 +15,6 @@ beat T-bills by more. Each task has a definition of done and a measure; results 
 Daily standup: written by the portfolio manager after the 3:40 pm run in meetings/<date>.md.
 Sprint review: Thursday after the run (Friday is a holiday): scores 1-5 per seat with evidence,
 sprints/sprint-01-review.json, then `python3 ops/promote.py sprints/sprint-01-review.json`.
+- [ ] Benchmark: add SPY total-return line (after tax) next to T-bills in ops/fund_report.py, the dashboard and the sheet; measure: both lines in Dec 24 debrief. Owner: code-engineer.
+- [ ] Strategy review vs S&P: quant-researcher compares weekly sleeve, desk v2 and SPY buy-and-hold on risk and return (30-45 DTE backtest); measure: written verdict by Dec 24.
+

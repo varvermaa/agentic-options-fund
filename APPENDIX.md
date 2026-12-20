@@ -19,7 +19,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Fund
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
-| `docs/fund/charter.md` | always, at the start of every task (tier 1) | all | 29 | 0 |
+| `docs/fund/charter.md` | always, at the start of every task (tier 1) | all | 32 | 0 |
 | `docs/fund/rhythm.md` | planning or reviewing a sprint, writing a standup, or applying the ladder | portfolio-manager | 28 | 0 |
 | `docs/fund/sleeves.md` | checking capital, a sleeve's settings, or whether a sleeve should close | portfolio-manager, risk-manager, quant-researcher | 29 | 1 |
 | `docs/fund/team.md` | you need to know who does what or who may approve something | all | 28 | 0 |
@@ -38,7 +38,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Playbook
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
-| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 17 | 0 |
+| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 18 | 0 |
 | `docs/playbook/scenarios.md` | choosing or reviewing which approach fits the current market scenario | portfolio-manager, quant-researcher, risk-manager | 28 | 0 |
 
 ## Research

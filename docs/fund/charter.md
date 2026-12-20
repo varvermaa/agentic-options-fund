@@ -12,7 +12,10 @@ pinned: true
 
 ## Mission
 DUET_FIN paper-trades options for one client with $100,000 of paper capital on Alpaca's paper account.
-Goal: beat T-bills after costs and tax, with small, defined-risk trades, and learn in the open.
+Goal (client mandate, 2026-12-20): beat the S&P 500 (SPY total return) after costs and tax, over rolling 3-month and longer
+windows, with small, defined-risk trades, and learn in the open. T-bills are the floor: behind T-bills = on watch;
+behind the S&P 500 = the strategy must show why or change. This is a target, never a promise, and it never
+justifies breaking a hard limit below.
 Claude runs the fund: the portfolio manager decides every day without asking the client; the client
 monitors and gets a debrief of at most 3 lines each trading day. Claude is made by Anthropic, the
 company behind ANT, one of the traded stocks. Nothing here is investment advice.
