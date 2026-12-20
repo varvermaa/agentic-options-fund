@@ -10,7 +10,7 @@ summary: Screen for IV30 minus RV30 of 3+ points, credit spreads only, earned pe
 # Desk v2 (rules 2.0.0, `desk.json`, `antpaper/vrp.py`)
 
 Added beside the weekly sleeves on 2026-12-20 from the client's desk directive. It harvests the variance risk
-premium (VRP) with defined-risk credit spreads. **Default is NO TRADE.** Universe (11): SPY, QQQ, IWM, ANT, NVDA, AMD, SPCX, AAPL, MSFT, TSLA, AMZN (`desk.json`; sector from the list, one open position per sector, so only one Information Technology name at a time).
+premium (VRP) with defined-risk credit spreads. **Default is NO TRADE.** Universe (17): SPY, QQQ, IWM, ANT, NVDA, AMD, SPCX, AAPL, MSFT, TSLA, AMZN, plus health care XLV, IBB, XBI, LLY, UNH, JNJ (`desk.json`; sector from the list, one open position per sector, so only one Information Technology and one Health Care name at a time).
 
 | ID | Rule (enforced by Python; no agent can override) |
 |---|---|

@@ -21,3 +21,4 @@ summary: Dated decisions about approaches and sleeves, with evidence.
 | 2026-12-20 | Earned-sizing ladder compressed: 0.5/2/4/6/8/10% at 0/3/6/9/12/15 proven trades | Client: small firm, short time frame to prove things |
 | 2026-12-20 | Client approved the 15-trade ladder; review 2027-01-21 to decide extending it to 40 | Prove the team for a month first |
 | 2026-12-20 | Desk universe 4 to 11: added NVDA, AMD, SPCX, AAPL, MSFT, TSLA, AMZN | Client: wider list. First dry screen: all 11 vetoed (AAPL closest at +1.8 pts, needs 3) |
+| 2026-12-20 | Desk universe 11 to 17: added health care XLV, IBB, XBI, LLY, UNH, JNJ | Client: look at medical stocks and indexes. First dry screen: LLY passes the volatility gap (+3.4) but its trend is mixed, so no trade |

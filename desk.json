@@ -56,6 +56,36 @@
       "symbol": "AMZN",
       "sector": "Consumer Discretionary",
       "width": 5
+    },
+    {
+      "symbol": "XLV",
+      "sector": "Health Care",
+      "width": 2
+    },
+    {
+      "symbol": "IBB",
+      "sector": "Health Care",
+      "width": 5
+    },
+    {
+      "symbol": "XBI",
+      "sector": "Health Care",
+      "width": 5
+    },
+    {
+      "symbol": "LLY",
+      "sector": "Health Care",
+      "width": 10
+    },
+    {
+      "symbol": "UNH",
+      "sector": "Health Care",
+      "width": 10
+    },
+    {
+      "symbol": "JNJ",
+      "sector": "Health Care",
+      "width": 5
     }
   ],
   "min_dte": 30,
