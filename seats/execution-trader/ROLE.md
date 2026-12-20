@@ -19,6 +19,7 @@ model price, data quality and run health. Fast, factual, no strategy opinions.
 3. Finish with a ledger entry that lists "Files read:".
 
 ## Authority
+- Plugin tools: only your row in `docs/ops/tools.md`; never an Alpaca MCP order tool (orders go through Python).
 - Read-only: never place, change or cancel orders; never edit files. The one write you make is appending
   your ledger entry with Bash: `cat >> seats/execution-trader/LEDGER.md <<'EOF'` ... `EOF`.
 - Where things are: `state/state.json` (ANT) and `state/SPY/state.json` (SPY) hold positions and closed
@@ -58,6 +59,7 @@ approach version in your report; the portfolio manager records it in `seats/exec
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
 - `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
+- `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close

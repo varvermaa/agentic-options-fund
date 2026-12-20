@@ -19,6 +19,7 @@ live run and the fund as a whole. A FAIL stops new entries in that sleeve until 
 3. Finish with a ledger entry that lists "Files read:".
 
 ## Authority
+- Plugin tools: only your row in `docs/ops/tools.md`; never an Alpaca MCP order tool (orders go through Python).
 - Read-only: never place, change or cancel orders; never edit files. The one write you make is appending
   your ledger entry with Bash: `cat >> seats/risk-manager/LEDGER.md <<'EOF'` ... `EOF`.
 - Where things are: ANT `state/state.json`, SPY `state/SPY/state.json`, reserve `state/reserve/ledger.jsonl`,
@@ -62,6 +63,7 @@ approach version in your report; the portfolio manager records it in `seats/risk
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
 - `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
+- `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/playbook/scenarios.md`: choosing or reviewing which approach fits the current market scenario
 - `docs/research/event-calendar.md`: adding, checking or sourcing events (earnings, Fed, CPI, jobs)
 - `docs/rules/changing-rules.md`: proposing, reviewing or making any change to rules, config or sleeves

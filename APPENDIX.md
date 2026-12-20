@@ -59,6 +59,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 | `docs/ops/sheet-log.md` | writing to or reading the client's Google Sheet log | portfolio-manager, risk-manager, execution-trader | 24 | 0 |
 | `docs/ops/templates/sprint.md` | planning sprints/sprint-NN.md or writing its review | portfolio-manager | 21 | 0 |
 | `docs/ops/templates/standup.md` | writing meetings/<date>.md after the 3:40 pm run | portfolio-manager | 20 | 0 |
+| `docs/ops/tools.md` | you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list | portfolio-manager, quant-researcher, risk-manager, event-analyst, execution-trader, code-engineer | 39 | 0 |
 
 ## Lessons
 - `docs/lessons/L01-moneyness.md`: Divide strike by the price at the quote's time before comparing implied vols. *(for: quant-researcher)*

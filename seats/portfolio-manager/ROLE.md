@@ -71,6 +71,7 @@ approach version in your report; the portfolio manager records it in `seats/port
 - `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
 - `docs/ops/templates/sprint.md`: planning sprints/sprint-NN.md or writing its review
 - `docs/ops/templates/standup.md`: writing meetings/<date>.md after the 3:40 pm run
+- `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/playbook/changelog.md`: you need the history of playbook and allocation decisions
 - `docs/playbook/scenarios.md`: choosing or reviewing which approach fits the current market scenario
 - `docs/research/backtests.md`: judging a strategy against T-bills, or before running a new backtest
