@@ -1,0 +1,10 @@
+# runtime data and caches (rebuilt by the code)
+state/
+out/
+research/cache/
+__pycache__/
+.pytest_cache/
+*.json.gz
+bundle*.json
+duet_fin_bundle*.json
+ops/docs_changes.jsonl

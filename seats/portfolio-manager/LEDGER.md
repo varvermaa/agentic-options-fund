@@ -1,0 +1,40 @@
+---
+id: seats.portfolio-manager.ledger
+title: Portfolio manager ledger
+owner: portfolio-manager
+audience: [portfolio-manager]
+read_when: you are the portfolio-manager (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
+updated: 2026-12-20
+summary: Every task the portfolio-manager did: files read, steps, outcome, next time. Newest last.
+---
+# Portfolio manager ledger (newest last; old entries move to `seats/portfolio-manager/archive/` automatically)
+
+### 2026-12-20 - Ledger opened
+- Scenario: n/a
+- Files read: none
+- Steps: ledger created by the portfolio manager.
+- Outcome: n/a
+- Next time: follow the current approach.
+
+### 2026-12-20 - Client challenge: beat T-bills or close; use the full $100k
+- Scenario: SPY buy|flat (7-day IV 11% vs 10-day realized 27%); ANT neutral|up.
+- Files read: none (pre-hierarchy)
+- Steps: (1) checked Alpaca: SPX, XSP, SPY, QQQ, IWM options listed, daily option bars since Feb 2024;
+  (2) wrote research/backtest.py and tested 48 SPY weekly spread variants; (3) first run showed +15%/month,
+  traced to dividend-adjusted prices, fixed (L10); (4) corrected run: 24 of 48 beat T-bills after tax;
+  (5) split the fund into SPY $70k / ANT $5k / SGOV $25k; (6) queued 249 SGOV for Monday's open;
+  (7) made the learner scenario-aware with retire/probation/preferred; (8) opened ledgers for every seat.
+- Outcome: pending. Judge on 2027-03-20: fund after-tax return vs T-bills and max drawdown.
+- Next time: treat any backtest result above +5%/month as a bug until it is traced.
+
+### 2026-12-20 - Docs hierarchy; trading starts Monday with a daily 3-line debrief
+- Scenario: n/a (weekend)
+- Files read: AGENT.md, TEAM.md, PLAYBOOK.md, ledgers (all migrated)
+- Steps: (1) split AGENT.md, TEAM.md, PLAYBOOK.md into small docs with headers under docs/ (fund, rules,
+  playbook, research, ops, lessons); (2) one folder per seat: ROLE.md, LEDGER.md, history.md; (3) agent
+  files now boot from their card; (4) ops/docs.py builds reading maps and APPENDIX.md and learns from
+  "Files read:"; (5) ops/fund_report.py prints the debrief numbers; (6) scheduled runs follow
+  docs/ops/daily-run.md and end with a debrief of at most 3 lines.
+- Outcome: pending. Judge after sprint 1: did seats open only what they needed (Files read lines),
+  and did any doc overflow or go unread?
+- Next time: when a seat asks for a fact twice, give that fact a home doc with a clear "read_when".

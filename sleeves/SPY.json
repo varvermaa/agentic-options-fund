@@ -1,0 +1,23 @@
+{
+  "symbol": "SPY",
+  "option_root": "SPY",
+  "starting_cash": 70000,
+  "rv_fallback": 0.15,
+  "sell_if_iv_over_rv": 1.10,
+  "buy_if_iv_under_rv": 0.80,
+  "risk_frac_full": 0.10,
+  "risk_frac_neutral": 0.06,
+  "min_equity": 35000,
+  "width": 10,
+  "max_width": 20,
+  "debit_width": 10,
+  "min_bid": 0.05,
+  "max_rel_spread": 0.25,
+  "max_abs_spread": 0.05,
+  "slippage_frac": 0.25,
+  "lever_widths": [5, 10, 15],
+  "lever_deltas": [0.16, 0.2, 0.25],
+  "lever_default": "w10-d20",
+  "events": [],
+  "sleeve_note": "Index premium sleeve (v1, 2026-12-20). Backtest Feb 2024-Dec 2026 on real SPY option prices: weekly put spreads 0.16-0.25 delta, 2% wide earned +0.9% to +1.3%/month after 32% tax vs +0.25% T-bills (research/backtest_results.json). Risk per trade 6-10% of the sleeve, half the test's level."
+}

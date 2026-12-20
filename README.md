@@ -1,1 +1,85 @@
-# agentic-options-fund
+# Agentic Options Fund
+
+A paper-trading options fund run by a team of LLM agents. Trading decisions come from deterministic Python
+rules. The agents run the operations a real desk needs (research, risk, events, engineering, execution
+review), and a small reinforcement-learning loop tunes the strategy within fixed risk limits.
+
+Internally the fund is called **DUET_FIN**. It trades on Alpaca's **paper** account only: the code refuses
+any host except the paper trading and market-data APIs.
+
+> Not investment advice. Claude, the model that runs the agents, is made by Anthropic, the company behind
+> ANT, one of the traded stocks.
+
+## What it does
+
+- **Three sleeves, $100k paper capital:** weekly SPY option spreads ($70k), weekly ANT option spreads ($5k), and a
+  T-bill reserve in SGOV ($25k). The goal is to beat T-bills after costs and tax, or close.
+- **Deterministic rules R1-R17** ([docs/rules/](docs/rules/)): risk gates, an event calendar, a volatility regime
+  (implied vs realized vol), trend, structure choice, delta-based strikes, credit floors, sizing, exits, and execution.
+  Same inputs give the same decision, and every run saves its raw quotes, so any decision can be replayed.
+- **Execution** ([antpaper/execute.py](antpaper/execute.py)): multi-leg limit orders that step from the model
+  price toward the natural price on a fixed ladder, then cancel if unfilled. The books record the actual fills.
+- **Learning (R17)** ([antpaper/learner.py](antpaper/learner.py)): Thompson sampling over strategy settings
+  (spread width × short delta), learned per market scenario (volatility regime × trend) with hierarchical
+  shrinkage. Shadow books for every setting speed up learning. A setting is retired in a scenario when its
+  belief is clearly negative. The random draw is seeded by the date, so runs stay replayable.
+- **Backtests** ([research/backtest.py](research/backtest.py)): weekly credit spreads on real historical
+  option prices (Feb 2024 - Dec 2026), with slippage, fees and tax. SPY put spreads at 0.16-0.25 delta returned
+  about +0.9% to +1.3% a month after tax, vs +0.25% for T-bills. One caveat: the period was mostly rising.
+  A bug caught along the way: dividend-adjusted closes made a strategy look like +15% a month.
+
+## The agent team
+
+| Seat | Model (starting level) | Job |
+|---|---|---|
+| Portfolio manager | main session (Opus) | Runs the day and has the final call within the rules |
+| Quant researcher | Opus | Backtests, volatility research, evidence for rule changes |
+| Risk manager | Sonnet | Independent checks against hard limits; can force a halt |
+| Event analyst | Sonnet | Earnings, Fed, CPI and jobs dates from official sources |
+| Code engineer | Sonnet | Implements approved changes with tests |
+| Execution trader | Haiku | Fill quality, slippage, data quality |
+| Crowd panel | Haiku | Many cheap independent calls, as a sanity check only |
+
+Agents start with no memory. Each boots from its own small role card (`python3 ops/docs.py boot <seat>`) and keeps
+a ledger of steps and outcomes. Seven-day sprints give each seat a research task. A capability ladder
+([ops/promote.py](ops/promote.py)) moves seats up or down in reasoning effort and model tier based on sprint
+scores: an allocation rule, not motivation.
+
+## Docs that agents can navigate
+
+Agents load knowledge in tiers rather than all at once:
+- **Tier 1:** a role card, the last 3 ledger entries, the charter.
+- **Tier 2:** small docs with headers (who they're for, when to read them).
+- **Tier 3:** code.
+
+[ops/docs.py](ops/docs.py) checks headers and size limits, rotates ledgers, builds each seat's reading map, and
+generates [APPENDIX.md](APPENDIX.md). The appendix evolves: when a seat keeps reading a doc outside its audience
+(logged as "Files read:"), it is added to that seat's map. Unread and stale docs are flagged.
+
+## Layout
+
+```
+antpaper/      strategy rules, pricing, Alpaca client, execution ladder, paper ledger, learner
+run_daily.py   one daily run of a sleeve (live in the last 30 minutes before the close, else preview)
+allocate.py    T-bill reserve
+ops/           docs system, capability ladder, client report, dashboard data, test orders
+research/      backtests on historical option prices
+docs/          charter, rules, playbook, research notes, procedures, lessons (L01-L11)
+seats/         one folder per agent: ROLE.md, LEDGER.md, history.md
+.claude/agents subagent definitions (model, effort, tools) that boot from the role cards
+tests/         21 tests: rules, execution, learner, docs system
+```
+
+## Run it
+
+Python 3.10+, standard library only (pytest for tests).
+
+```
+python3 -m pytest -q tests
+python3 run_daily.py --sleeve SPY                                         # preview outside the trade window
+python3 run_daily.py --sleeve ANT --snap state/raw/<stamp>_snap.json.gz --now "2026-12-21 15:40"   # replay
+python3 ops/fund_report.py                                                # 3-line client debrief
+```
+
+Alpaca paper keys: the Key ID goes in `APCA_API_KEY_ID` (or `state/alpaca_key_id`), the Secret in
+`APCA_API_SECRET_KEY`. Never commit either; `state/` is git-ignored.

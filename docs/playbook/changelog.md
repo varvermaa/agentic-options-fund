@@ -1,0 +1,16 @@
+---
+id: playbook.changelog
+title: Playbook change log
+owner: portfolio-manager
+audience: [portfolio-manager, quant-researcher]
+read_when: you need the history of playbook and allocation decisions
+updated: 2026-12-20
+summary: Dated decisions about approaches and sleeves, with evidence.
+---
+# Playbook change log
+
+| Date | Change | Evidence |
+|---|---|---|
+| 2026-12-20 | ANT sleeve opened with rules v1.0-1.3 | Calibrated ANT model; preview runs |
+| 2026-12-20 | Levers learned per scenario (R17) | $5 ANT spreads never fit the risk cap; one trade a week is too slow to learn (L9) |
+| 2026-12-20 | Fund split: SPY $70k / ANT $5k / SGOV $25k | SPY backtest beat T-bills after tax (L11) |

@@ -1,0 +1,36 @@
+{
+ "date": "2026-12-20",
+ "title": "Test trades for the client",
+ "rows": [
+  {
+   "date": "2026-12-20",
+   "seat": "portfolio-manager",
+   "level": "opus (main session)",
+   "said": "Client wants to see test trades placed now. Quant: propose two 1-contract test spreads from Friday's data. Events: check Dec 21-28. Then risk reviews."
+  },
+  {
+   "date": "2026-12-20",
+   "seat": "quant-researcher",
+   "level": "opus:medium",
+   "said": "ANT: no Dec 28 expiry, so use the rules' pick for Dec 31: sell 143P / buy 138P, limit credit $1.07, max loss $393, breakeven $141.93 (8.4% below $155.02). SPY: sell 715P / buy 700P Dec 28, credit $1.09, max loss $1,391. SPY credit is only 7% of width: a strategy test, not a rules trade."
+  },
+  {
+   "date": "2026-12-20",
+   "seat": "event-analyst",
+   "level": "sonnet:medium",
+   "said": "No confirmed event before expiry. Fed, CPI, jobs and Christmas-week hours unverified: official sites are not reachable from this machine. No ANT earnings date published. ANT news: Dec 18 safeguards on AI research, Dec 17 Claude Conjectures, Dec 16 Arm hardware standard."
+  },
+  {
+   "date": "2026-12-20",
+   "seat": "risk-manager",
+   "level": "sonnet:medium",
+   "said": "ANT PASS (7.9% of its cap, credit 21% of width). SPY passes hard limits but fails R7, and risks $1,392 to make $109 (12.8 to 1): use a $5-wide 715/710 instead. Tag orders TEST-, keep them out of the sleeves and the learner, cancel anything unfilled by Monday's close. Fund open risk with both: well under $15,000."
+  },
+  {
+   "date": "2026-12-20",
+   "seat": "portfolio-manager",
+   "level": "opus (main session)",
+   "said": "Decision: place ANT 143/138P Dec 31 at $1.07 credit (max loss $394) and SPY 715/710P Dec 28 at $0.52 credit (max loss $449), 1 contract each, tagged TEST-. Both accepted by Alpaca, queued for Monday. Unfilled at Monday's close: cancel."
+  }
+ ]
+}

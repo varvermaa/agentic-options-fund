@@ -1,0 +1,14 @@
+{
+  "ladder": ["haiku:low", "haiku:medium", "haiku:high", "haiku:max",
+             "sonnet:low", "sonnet:medium", "sonnet:high", "sonnet:max",
+             "opus:low", "opus:medium", "opus:high", "opus:max"],
+  "ladder_note": "Fable is above opus:max but is used only with the owner's explicit approval. The portfolio manager is the main session and is not on the ladder.",
+  "seats": {
+    "quant-researcher": {"level": "opus:medium", "sprints": []},
+    "risk-manager":     {"level": "sonnet:medium", "sprints": []},
+    "event-analyst":    {"level": "sonnet:medium", "sprints": []},
+    "code-engineer":    {"level": "sonnet:medium", "sprints": []},
+    "execution-trader": {"level": "haiku:medium", "sprints": []},
+    "crowd-panel":      {"level": "haiku:low", "sprints": []}
+  }
+}
