@@ -38,7 +38,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Playbook
 | File | Read when | For | Lines | Reads 30d |
 |---|---|---|---|---|
-| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 20 | 0 |
+| `docs/playbook/changelog.md` | you need the history of playbook and allocation decisions | portfolio-manager, quant-researcher | 21 | 0 |
 | `docs/playbook/scenarios.md` | choosing or reviewing which approach fits the current market scenario | portfolio-manager, quant-researcher, risk-manager | 28 | 0 |
 
 ## Research

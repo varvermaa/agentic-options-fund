@@ -60,23 +60,23 @@
     "probation_risk_frac": 0.005,
     "tiers": [
       {
-        "min_trades": 5,
+        "min_trades": 3,
         "risk_frac": 0.02
       },
       {
-        "min_trades": 10,
+        "min_trades": 6,
         "risk_frac": 0.04
       },
       {
-        "min_trades": 15,
+        "min_trades": 9,
         "risk_frac": 0.06
       },
       {
-        "min_trades": 25,
+        "min_trades": 12,
         "risk_frac": 0.08
       },
       {
-        "min_trades": 40,
+        "min_trades": 15,
         "risk_frac": 0.1
       }
     ],

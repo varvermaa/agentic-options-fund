@@ -138,11 +138,13 @@ def test_earned_sizing_ladder():
     cfg = json.load(open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "desk.json")))
     k = "BULL_PUT_SPREAD|up"
     t = lambda *p: [{"scenario": k, "pnl": x} for x in p]
-    assert vrp.earned_risk_frac([], k, cfg)[0] == 0.005                         # probation
-    assert vrp.earned_risk_frac(t(50, 40, 60, -30, 45), k, cfg)[0] == 0.02      # 5 trades, 80% wins
-    assert vrp.earned_risk_frac(t(*([50] * 9 + [-30])), k, cfg)[0] == 0.04
-    assert vrp.earned_risk_frac(t(*([50] * 12 + [-30] * 3)), k, cfg)[0] == 0.04  # tier 3 (6%), 3 straight losses demote to 4%
-    assert vrp.earned_risk_frac(t(50, -80, 40, -90, 30), k, cfg)[0] == 0.005    # win rate under 70%: stays in probation
+    assert vrp.earned_risk_frac([], k, cfg)[0] == 0.005                          # probation
+    assert vrp.earned_risk_frac(t(50, 40, 60), k, cfg)[0] == 0.02                # 3 trades, 3 wins
+    assert vrp.earned_risk_frac(t(50, 40, -30), k, cfg)[0] == 0.005              # 2 of 3 = 67% < 70%: still probation
+    assert vrp.earned_risk_frac(t(*([50] * 5 + [-30])), k, cfg)[0] == 0.04       # 6 trades
+    assert vrp.earned_risk_frac(t(*([50] * 14 + [-30])), k, cfg)[0] == 0.10      # 15 trades, 93% wins: top tier
+    assert vrp.earned_risk_frac(t(*([50] * 12 + [-30] * 3)), k, cfg)[0] == 0.08  # top tier, 3 straight losses: down one tier
+    assert vrp.earned_risk_frac(t(50, -80, 40, -90, 30, 20), k, cfg)[0] == 0.005  # win rate under 70%
     other = [{"scenario": "BEAR_CALL_SPREAD|down", "pnl": 50}] * 20
-    assert vrp.earned_risk_frac(other, k, cfg)[0] == 0.005                       # other scenarios do not count
-    assert max(vrp.earned_risk_frac(t(*([50] * 40)), k, cfg)[0], 0) <= cfg["risk_per_trade_frac"]
+    assert vrp.earned_risk_frac(other, k, cfg)[0] == 0.005                        # other scenarios do not count
+    assert vrp.earned_risk_frac(t(*([50] * 40)), k, cfg)[0] <= cfg["risk_per_trade_frac"]

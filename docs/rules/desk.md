@@ -29,7 +29,7 @@ a candidate Python screened. Logged to the Google Sheet (Decisions, Orders & fil
 
 ## Earned sizing (client rule, 2026-12-20): bigger bets only after proven wins in the same scenario
 Scenario = structure + trend (e.g. `BULL_PUT_SPREAD|up`). Every scenario starts in **probation at 0.5% of equity** per trade.
-It moves up only on its own closed desk trades (`state/desk/closed.jsonl`, net of fees): 5 trades = 2%, 10 = 4%,
-15 = 6%, 25 = 8%, 40 = 10%, each needing a win rate >= 70% and profit factor >= 1.5. Three straight losses, or a negative sum over the last 5,
+It moves up only on its own closed desk trades (`state/desk/closed.jsonl`, net of fees): 3 trades = 2%, 6 = 4%,
+9 = 6%, 12 = 8%, 15 = 10%, each needing a win rate >= 70% and profit factor >= 1.5. Three straight losses, or a negative sum over the last 5,
 drops it one tier. The client raised the ceiling from 2% to 10% on 2026-12-20; any further rise needs their explicit word. At a 10% tier one trade can use all of the 10% portfolio heat (D5), so only one such spread fits at a time. Code: `vrp.earned_risk_frac`.
 The weekly sleeves keep their own sizing and learner (R8, R17) for now.

@@ -18,3 +18,4 @@ summary: Dated decisions about approaches and sleeves, with evidence.
 | 2026-12-20 | Benchmark raised: S&P 500 target, T-bills floor | Client: only worth investing if the fund can beat the index; hard limits unchanged |
 | 2026-12-20 | Earned sizing on the desk: 0.5% probation, up to 2% per scenario | Client: bigger bets only after consistent wins in similar scenarios |
 | 2026-12-20 | Desk per-trade ceiling 2% to 10%; tiers 0.5/2/4/6/8/10% at 0/5/10/15/25/40 proven trades | Client instruction; heat cap stays 10% |
+| 2026-12-20 | Earned-sizing ladder compressed: 0.5/2/4/6/8/10% at 0/3/6/9/12/15 proven trades | Client: small firm, short time frame to prove things |
