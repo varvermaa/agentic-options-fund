@@ -1,4 +1,4 @@
-# DUET_FIN appendix (generated 2026-12-20 by `ops/docs.py build`; edit file headers, not this page)
+# DUET_FIN appendix (generated 2026-12-21 by `ops/docs.py build`; edit file headers, not this page)
 
 You start fresh on every task. **Tier 1, always:** your `seats/<you>/ROLE.md`, the last 3 entries of
 your `seats/<you>/LEDGER.md`, and `docs/fund/charter.md`. **Tier 2, only when the task needs it:** find
@@ -8,7 +8,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Seats
 | Seat | Level (model:effort) | Card | Ledger |
 |---|---|---|---|
-| portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 40 lines |
+| portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 47 lines |
 | quant-researcher | opus:medium | `seats/quant-researcher/ROLE.md` | 24 lines |
 | risk-manager | sonnet:medium | `seats/risk-manager/ROLE.md` | 24 lines |
 | event-analyst | sonnet:medium | `seats/event-analyst/ROLE.md` | 24 lines |
@@ -113,4 +113,4 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 
 ## Health (for the portfolio manager)
 - Lint: no problems
-- Read-tracking: fund is 0 days old; unread-file review starts at 30 days
+- Read-tracking: fund is 1 days old; unread-file review starts at 30 days

@@ -38,3 +38,10 @@ summary: Every task the portfolio-manager did: files read, steps, outcome, next 
 - Outcome: pending. Judge after sprint 1: did seats open only what they needed (Files read lines),
   and did any doc overflow or go unread?
 - Next time: when a seat asks for a fact twice, give that fact a home doc with a clear "read_when".
+
+### 2026-12-21 - Decision on the ANT test spread (client: "you make your own decisions")
+- Scenario: n/a (strategy test, not a desk trade)
+- Files read: antpaper/vrp.py (exit_signal)
+- Steps: filled Mon 09:30 at 1.50 credit (limit 1.07); at 11:30 cost to close about 2.67, loss 1.17/sh (-$117). D7 stop is a loss of 1.75x credit = 2.63/sh, so not triggered; max loss capped near $351.
+- Outcome: pending (HOLD, no order sent; re-check each ping; if the loss reaches 2.63/sh close it by the rule, else expire Dec 31 or close at 7 DTE)
+- Next time: test trades are outside the auto-exit book, so the PM must check them by hand each ping.
