@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Write the client dashboard's dataset documents after the daily upload (dashboard 749281c5-ff70-4ddd-afb2-0a6a74c3a8be).
+"""Writes the client dashboard's dataset documents after the daily upload.
 
-  python3 ops/dashboard_data.py                       # 1. rebuild out/dashboard/*.json
-  (upload those files with upload_asset)              # 2. each upload gives a /_blob/<id> url
-  python3 ops/dashboard_docs.py fund_daily=/_blob/.. fund_summary=/_blob/.. ...   # 3. writes out/dashboard/ds_<id>.json
-  (db_write_files: op set, path datasets/<id>, ifVersion = the document's current version)   # 4.
+  python3 ops/dashboard_data.py
+  (upload the out/dashboard/*.json files with upload_asset; each gives a /_blob/<id> url)
+  python3 ops/dashboard_docs.py fund_daily=/_blob/.. fund_summary=/_blob/.. ...
+  (db_write_files: op set, path datasets/<id>, ifVersion = the document's current version)
 """
 import datetime as dt
 import json
 import os
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "out", "dashboard")
@@ -23,12 +24,12 @@ DATASETS = {
 }
 
 
-def main(pairs):
+def main(pairs: list[str]) -> None:
     now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     for p in pairs:
         k, url = p.split("=", 1)
         title, desc = DATASETS[k]
-        doc = {"title": title, "description": desc, "source": {"kind": "file", "url": url, "name": f"{k}.json", "format": "json"},
+        doc: dict[str, Any] = {"title": title, "description": desc, "source": {"kind": "file", "url": url, "name": f"{k}.json", "format": "json"},
                "updated": {"at": now, "by": "DUET_FIN daily run (ops/dashboard_data.py)"},
                "schedule": "Rebuilt and uploaded after each trading day's 3:40 pm ET run", "staleAfterHours": 96}
         with open(os.path.join(OUT, f"ds_{k}.json"), "w") as f:

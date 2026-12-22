@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Experiments on saved market days: today's desk settings against one proposed change, on the same data.
+"""Tests a proposed desk-setting change against today's settings on saved market days.
 
-  python3 ops/experiment.py register <id> <target metric> '<json change>' <hypothesis>   # before any result is seen
+  python3 ops/experiment.py register <id> <target metric> '<json change>' <hypothesis>
   python3 ops/experiment.py run <id>
   python3 ops/experiment.py list
-A change is adopted only when: 20+ closed trades per side, better net P&L per trade in both halves of the period, and a
-difference that passes a 5% test divided by the number of registered experiments (more tries, higher bar).
-Trades are simulated at mid minus slippage from daily snapshots, so moves inside a day are not seen.
 """
 import datetime as dt
 import glob
@@ -15,6 +12,7 @@ import json
 import os
 import statistics as st
 import sys
+from typing import Any, cast
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
@@ -22,14 +20,14 @@ from antpaper import alpaca, vrp
 
 REG, RAW = os.path.join(HERE, "ops", "experiments.json"), os.path.join(HERE, "state", "desk", "raw")
 LOCKED = {"risk_per_trade_frac", "max_heat_frac", "max_positions_per_sector", "earned_sizing", "exit_dte", "stop_loss_mult", "take_profit_frac",
-          "min_iv_rv_spread", "require_support"}     # the client's rules: only the client changes them
+          "min_iv_rv_spread", "require_support"}
 BOUNDS = {"min_dte": (30, 45), "max_dte": (30, 45), "target_dte": (30, 45), "short_delta_min": (.15, .25), "short_delta_max": (.15, .25), "short_delta_target": (.15, .25)}
 MIN_TRADES = 20
 
 
-def load_days():
+def load_days() -> dict[dt.date, dict[str, tuple[Any, list[float]]]]:
     """{date: {ticker: (snapshot, closes)}} from the saved raw files."""
-    days = {}
+    days: dict[dt.date, dict[str, tuple[Any, list[float]]]] = {}
     for p in sorted(glob.glob(os.path.join(RAW, "*.json.gz"))):
         d, name = os.path.basename(p)[:-8].split("_")
         day, raw = dt.datetime.strptime(d, "%Y%m%d").date(), json.load(gzip.open(p, "rt"))
@@ -38,18 +36,20 @@ def load_days():
     return days
 
 
-def simulate(days, cfg):
+def simulate(days: dict[dt.date, dict[str, tuple[Any, list[float]]]], cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], int]:
     """One contract per candidate, one open trade per ticker, exits by D7 on later days. Returns (closed, still open)."""
-    held, closed = {}, []
+    held: dict[str, dict[str, Any]] = {}
+    closed: list[dict[str, Any]] = []
     for day in sorted(days):
         for name, (snap, closes) in days[day].items():
             if name in held:
                 s = held[name]
                 q = {o["symbol"]: o for o in snap["options"]}
                 sig = vrp.exit_signal(s, q, day, cfg)
-                a, b = q.get(s["short_symbol"]), q.get(s["long_symbol"])
-                if sig and vrp.mid(a) is not None and vrp.mid(b) is not None:
-                    debit = vrp.mid(a) - vrp.mid(b) + cfg["slippage_frac"] * (a["ask"] - a["bid"] + b["ask"] - b["bid"])
+                a, b = cast(Any, q.get(s["short_symbol"])), cast(Any, q.get(s["long_symbol"]))
+                short_mid, long_mid = vrp.mid(a), vrp.mid(b)
+                if sig and short_mid is not None and long_mid is not None:
+                    debit = short_mid - long_mid + cfg["slippage_frac"] * (a["ask"] - a["bid"] + b["ask"] - b["bid"])
                     closed.append({"day": str(s["day"]), "ticker": name, "rule": sig[0], "pnl": round((s["entry_credit"] - debit) * 100 - 4 * cfg["commission_per_contract"], 2)})
                     del held[name]
                 continue
@@ -60,7 +60,7 @@ def simulate(days, cfg):
     return closed, len(held)
 
 
-def verdict(base, new, trials):
+def verdict(base: list[dict[str, Any]], new: list[dict[str, Any]], trials: int) -> str:
     """Adopt, reject or not enough data, from two lists of closed trades."""
     a, b = [t["pnl"] for t in base], [t["pnl"] for t in new]
     if min(len(a), len(b)) < MIN_TRADES:
@@ -74,7 +74,7 @@ def verdict(base, new, trials):
     return f"{'adopt: send to the risk manager' if z >= need else 'reject: difference could be luck'} (score {z:.2f}, bar {need:.2f} after {trials} experiment(s))"
 
 
-def register(reg, xid, metric, change, why, today):
+def register(reg: list[dict[str, Any]], xid: str, metric: str, change: dict[str, Any], why: str, today: dt.date) -> list[dict[str, Any]]:
     if any(r["id"] == xid for r in reg):
         raise SystemExit(f"{xid} is already registered")
     bad = [k for k, v in change.items() if k in LOCKED or (k in BOUNDS and not BOUNDS[k][0] <= v <= BOUNDS[k][1])]

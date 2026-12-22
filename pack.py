@@ -1,24 +1,32 @@
 #!/usr/bin/env python3
-"""Pack the whole fund (code, docs, seat folders, every sleeve's state and logs) into one restore bundle.
-  python3 pack.py <out.json>     then upload it to the dashboard (docs/ops/restore.md)."""
-import glob
+"""Pack every tracked file plus the fund's state into one restore bundle: `python3 pack.py <out.json>`."""
+
 import json
-import os
+import subprocess
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import run_daily
+ROOT = Path(__file__).resolve().parent
+STATE_SUFFIXES = {".json", ".jsonl"}
+STATE_NAMES = {"alpaca_key_id", "HALT"}
 
-os.chdir(HERE)
-files = list(run_daily.SOURCE_FILES) + ["pack.py", "CLAUDE.md", "APPENDIX.md"]
-for pat in ("docs/**/*.md", "seats/**/*.md", ".claude/agents/*.md", "sprints/*", "meetings/*.md",
-            "ops/*.json", "ops/*.jsonl", "meetings/*.json", "sleeves/*.json", "research/*.py", "tests/*.py"):
-    files += sorted(p for p in glob.glob(pat, recursive=True) if os.path.isfile(p))
-files += [p for p in glob.glob("state/**/*", recursive=True)
-          if os.path.isfile(p) and "/raw/" not in p and p.endswith((".json", ".jsonl", "alpaca_key_id", "HALT"))]
-files += [p for p in glob.glob("research/*.json") + glob.glob("research/*.log")]
-meta = [{"label": p, "path": p, "value": open(p).read(), "type": "code"} for p in dict.fromkeys(files) if os.path.exists(p)]
-out = sys.argv[1] if len(sys.argv) > 1 else "duet_fin_bundle.json"
-json.dump({"rows": [{"path": m["path"], "chars": len(m["value"])} for m in meta], "meta": meta}, open(out, "w"))
-print(out, len(meta), "files")
+
+def tracked_files() -> list[Path]:
+    listed = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    return [ROOT / name for name in listed if (ROOT / name).is_file()]
+
+
+def state_files() -> list[Path]:
+    kept = (p for p in sorted((ROOT / "state").rglob("*")) if p.is_file() and "raw" not in p.parts)
+    return [p for p in kept if p.suffix in STATE_SUFFIXES or p.name in STATE_NAMES]
+
+
+def pack(out: str) -> int:
+    files = [{"label": name, "path": name, "value": p.read_text(), "type": "code"} for p in tracked_files() + state_files() for name in [str(p.relative_to(ROOT))]]
+    Path(out).write_text(json.dumps({"rows": [{"path": f["path"], "chars": len(f["value"])} for f in files], "meta": files}))
+    return len(files)
+
+
+if __name__ == "__main__":
+    target = sys.argv[1] if len(sys.argv) > 1 else "duet_fin_bundle.json"
+    print(target, pack(target), "files")

@@ -2,15 +2,15 @@
 import math
 
 
-def ncdf(x):
+def ncdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
-def intrinsic(S, K, right):
+def intrinsic(S: float, K: float, right: str) -> float:
     return max(0.0, S - K) if right == "C" else max(0.0, K - S)
 
 
-def bs_price(S, K, T, r, iv, right):
+def bs_price(S: float, K: float, T: float, r: float, iv: float | None, right: str) -> float:
     if T <= 0 or iv is None or iv <= 0:
         return intrinsic(S, K, right)
     st = iv * math.sqrt(T)
@@ -21,7 +21,7 @@ def bs_price(S, K, T, r, iv, right):
     return K * math.exp(-r * T) * ncdf(-d2) - S * ncdf(-d1)
 
 
-def bs_delta(S, K, T, r, iv, right):
+def bs_delta(S: float, K: float, T: float, r: float, iv: float | None, right: str) -> float:
     if T <= 0 or iv is None or iv <= 0:
         if right == "C":
             return 1.0 if S > K else 0.0
@@ -30,7 +30,7 @@ def bs_delta(S, K, T, r, iv, right):
     return ncdf(d1) if right == "C" else ncdf(d1) - 1.0
 
 
-def implied_vol(price, S, K, T, r, right):
+def implied_vol(price: float | None, S: float, K: float, T: float, r: float, right: str) -> float | None:
     """Bisection; returns None when the price is at or below intrinsic value."""
     if price is None or T <= 0 or price <= intrinsic(S, K, right) + 1e-6:
         return None
@@ -44,7 +44,7 @@ def implied_vol(price, S, K, T, r, right):
     return (lo + hi) / 2
 
 
-def prob_above(S, K, T, r, iv):
+def prob_above(S: float, K: float, T: float, r: float, iv: float | None) -> float:
     """Risk-neutral chance the price ends above K (lognormal, flat vol)."""
     if T <= 0 or iv is None or iv <= 0:
         return 1.0 if S > K else 0.0

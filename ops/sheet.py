@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Everything the Google Sheet needs, as exact cell ranges. The LLM only passes them to the connector.
+"""Computes the Google Sheet's exact cell ranges; the LLM only passes them to the connector.
 
-  python3 ops/sheet.py plan    # JSON [{"range", "values"}]: one update_values call each; null = leave the cell alone
-  python3 ops/sheet.py done    # after every call succeeded: moves the row counters and clears what was sent
-Rows go to the next free row by number, never through append, which pushed the (auto) formulas down on 2026-12-21.
+  python3 ops/sheet.py plan    (JSON [{"range", "values"}]: one update_values call each; null leaves the cell alone)
+  python3 ops/sheet.py done    (after every call succeeded: moves the row counters and clears what was sent)
 """
 import json
 import os
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
@@ -18,14 +18,14 @@ QUEUE = os.path.join(HERE, "state", "desk", "sheet_queue.jsonl")
 F = {k: os.path.join(metrics.DIR, f"sheet_{k}.json") for k in ("rows", "pending", "synced")}
 
 
-def _load(p, default):
+def _load(p: str, default: Any) -> Any:
     try:
         return json.load(open(p))
     except (OSError, ValueError):
         return default
 
 
-def plan_queue(items, counters):
+def plan_queue(items: list[dict[str, Any]], counters: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Turn queued rows and cell updates into ranges. counters = {"next": {tab: row}, "pos": {trade id: row}}."""
     nxt, pos, out = dict(counters["next"]), dict(counters["pos"]), []
     for it in items:
@@ -47,7 +47,7 @@ def plan_queue(items, counters):
     return out, {"next": nxt, "pos": pos}
 
 
-def main(cmd):
+def main(cmd: str) -> None:
     if cmd == "plan":
         from ops import results
         items = [json.loads(x) for x in open(QUEUE)] if os.path.exists(QUEUE) else []
@@ -60,7 +60,7 @@ def main(cmd):
         p = json.load(open(F["pending"]))
         json.dump(p["rows"], open(F["rows"], "w"))
         json.dump(p["logs"], open(F["synced"], "w"))
-        rest = open(QUEUE).readlines()[p["lines"]:] if os.path.exists(QUEUE) else []    # rows queued since the plan stay
+        rest = open(QUEUE).readlines()[p["lines"]:] if os.path.exists(QUEUE) else []
         open(QUEUE, "w").writelines(rest)
         os.remove(F["pending"])
         print(f"sheet synced; {len(rest)} newer row(s) still queued")

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Client-requested TEST trades on the Alpaca paper account, kept out of the sleeves' books and the learner.
 
-Every order's client_order_id starts with "TEST-". Records go to state/TEST/orders.jsonl only; the sleeves'
-reconciliation subtracts filled TEST legs (holdings()) so it reports no false difference.
   python3 ops/test_trade.py status          # each test order's status and fills
   python3 ops/test_trade.py cancel-open     # cancel unfilled test orders (PM only, and only if the client says so: H9)
 """
@@ -10,24 +8,26 @@ import datetime as dt
 import json
 import os
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from antpaper import alpaca, execute, vrp
+from antpaper.contract import Quote
 
 DIR = os.path.join(HERE, "state", "TEST")
 LOG = os.path.join(DIR, "orders.jsonl")
 
 
-def records():
+def records() -> list[dict[str, Any]]:
     if not os.path.exists(LOG):
         return []
     with open(LOG) as f:
         return [json.loads(x) for x in f if x.strip()]
 
 
-def place(name, legs, qty, credit, max_loss, note):
-    """legs: [{symbol, side}] opening legs. credit > 0 = net credit per share (limit)."""
+def place(name: str, legs: list[dict[str, str]], qty: int, credit: float, max_loss: float, note: str) -> dict[str, Any]:
+    """Opens legs at a limit; credit > 0 is the net credit per share."""
     os.makedirs(DIR, exist_ok=True)
     cid = f"TEST-{name}-{dt.date.today():%Y%m%d}"
     o = alpaca.submit_mleg([{**l, "intent": "open"} for l in legs], qty, credit, cid)
@@ -39,8 +39,8 @@ def place(name, legs, qty, credit, max_loss, note):
     return rec
 
 
-def status():
-    out = []
+def status() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     for r in records():
         try:
             o = alpaca.get_order(r["order_id"])
@@ -53,9 +53,9 @@ def status():
     return out
 
 
-def holdings():
-    """{symbol: signed qty} held because of filled TEST orders (for the sleeves' reconciliation)."""
-    have = {}
+def holdings() -> dict[str, int]:
+    """Signed qty per symbol from filled TEST orders, for the sleeves' reconciliation."""
+    have: dict[str, int] = {}
     for r in status():
         q = int(r.get("filled_qty") or 0)
         for l in r["legs"]:
@@ -63,7 +63,7 @@ def holdings():
     return {k: v for k, v in have.items() if v}
 
 
-def open_spreads(positions, recs=None):
+def open_spreads(positions: list[dict[str, Any]], recs: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Filled two-leg TEST credit spreads whose legs are both still held, in the shape vrp.exit_signal reads."""
     recs = status() if recs is None else recs
     closed = {r["closes"] for r in recs if r.get("closes") and r["live_status"] == "filled"}
@@ -76,13 +76,13 @@ def open_spreads(positions, recs=None):
         long = next((l["symbol"] for l in r["legs"] if l["side"] == "buy"), None)
         if not short or not long or held.get(short, 0) >= 0 or held.get(long, 0) <= 0:
             continue
-        o = vrp.parse_occ(short)
+        o: Any = vrp.parse_occ(short)
         out.append({"client_order_id": r["client_order_id"], "ticker": o["root"], "expiry": str(o["expiry"]), "short_symbol": short,
                     "long_symbol": long, "entry_credit": r["fill_credit"], "contracts": int(r["filled_qty"])})
     return out
 
 
-def close(cid, cfg, quotes):
+def close(cid: str, cfg: dict[str, Any], quotes: dict[str, Quote]) -> dict[str, Any]:
     """Close one TEST spread through the normal price ladder and log it, so holdings() nets to zero."""
     t = next((s for s in open_spreads(alpaca.positions()) if s["client_order_id"] == cid), None)
     if t is None:

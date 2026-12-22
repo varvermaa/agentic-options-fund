@@ -1,0 +1,40 @@
+{
+ "permissions": {
+  "deny": [
+   "mcp__Alpaca_Paper_Trading__place_option_order",
+   "mcp__Alpaca_Paper_Trading__place_stock_order",
+   "mcp__Alpaca_Paper_Trading__place_crypto_order",
+   "mcp__Alpaca_Paper_Trading__cancel_order_by_id",
+   "mcp__Alpaca_Paper_Trading__cancel_all_orders",
+   "mcp__Alpaca_Paper_Trading__replace_order_by_id",
+   "mcp__Alpaca_Paper_Trading__close_position",
+   "mcp__Alpaca_Paper_Trading__close_all_positions",
+   "mcp__Alpaca_Paper_Trading__exercise_options_position",
+   "mcp__Alpaca_Paper_Trading__do_not_exercise_options_position",
+   "mcp__Alpaca_Paper_Trading__update_account_config",
+   "mcp__Google_Sheets__append_values",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__add_to_my_watchlist",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__create_my_watchlist",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__edit_my_portfolio_transaction",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__manage_my_smart_alert_monitoring",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__record_my_portfolio_transaction",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__remove_from_my_watchlist",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__remove_my_portfolio_holding",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__remove_my_portfolio_transaction",
+   "mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__rename_my_watchlist"
+  ]
+ },
+ "hooks": {
+  "PostToolUse": [
+   {
+    "matcher": "Edit|Write|MultiEdit",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 ops/gate.py fast >&2 || exit 2"
+     }
+    ]
+   }
+  ]
+ }
+}

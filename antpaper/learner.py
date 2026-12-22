@@ -1,36 +1,23 @@
-"""R17 - learning which lever settings work (a bandit, the simplest kind of reinforcement learning).
-
-Levers ("arms"): spread width x short-leg delta. Hard limits and R1-R16 never change; an arm only picks
-settings inside them.
-
-How it learns
-- Shadow books: every arm runs its own paper book (the sleeve's starting cash) with the full rules and model fills, every
-  live run. So each arm earns rewards every week even when the live book trades another arm.
-- Reward of a closed trade = P&L / max loss at entry (return on risk), clipped to [-1.5, 1.5].
-  Live trades (actual Alpaca fills) count weight 1; shadow trades weight 0.5.
-- Belief per arm: normal mean with prior N(0, 0.25), noise sd 0.5, updated by weighted rewards.
-- Choice: Thompson sampling among arms that the rules allow today. The random draw is seeded by the
-  date, so a replay of the same day makes the same choice (deterministic, auditable).
-- Scenarios: each trade is tagged with the market scenario at entry (premium regime x trend, e.g.
-  "sell|up"). Beliefs are learned per scenario, starting from the arm's all-scenario belief (shrinkage),
-  so a scenario with few trades leans on the overall evidence and drifts away as its own evidence grows.
-- Playbook: per scenario, an arm is "preferred" (mean > 0 with 5+ trades), "on probation", or "retired"
-  (mean + 1 sd < 0 with 8+ trades). Retired arms are not chosen in that scenario. The playbook is
-  rewritten every run (state/playbook.json); the portfolio manager keeps the narrative in docs/playbook/scenarios.md.
-- Everything is rebuilt from the append-only logs state/rewards.jsonl and state/decisions.jsonl.
-"""
+"""R17: Thompson sampling over spread width x short delta, inside the hard rules; every setting also runs a shadow book."""
 import copy
+import datetime as dt
 import hashlib
 import json
 import math
 import os
 import random
+from types import ModuleType
+from typing import Any
+
+from .contract import Snapshot
 
 PRIOR_MEAN, PRIOR_VAR, NOISE_VAR = 0.0, 0.25, 0.25
 SHADOW_WEIGHT = 0.5
+REWARD_CLIP = 1.5
+EXTRA_WIDTH_IF_EXACT_STRIKE_MISSING = 1
 
 
-def arms(cfg):
+def arms(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for w in cfg["lever_widths"]:
         for d in cfg["lever_deltas"]:
@@ -38,41 +25,41 @@ def arms(cfg):
     return out
 
 
-def arm_cfg(cfg, arm):
+def arm_cfg(cfg: dict[str, Any], arm: dict[str, Any]) -> dict[str, Any]:
     c = copy.deepcopy(cfg)
     c["width"] = arm["width"]
-    c["max_width"] = arm["width"] + 1  # allow the next listed strike if the exact one is missing
+    c["max_width"] = arm["width"] + EXTRA_WIDTH_IF_EXACT_STRIKE_MISSING
     c["debit_width"] = arm["width"]
     c["short_delta_ladder"] = [arm["delta"]]
     return c
 
 
-def _append(path, row):
+def _append(path: str, row: dict[str, Any]) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a") as f:
         f.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def read_log(path):
+def read_log(path: str) -> list[dict[str, Any]]:
     if not os.path.exists(path):
         return []
     with open(path) as f:
         return [json.loads(x) for x in f if x.strip()]
 
 
-def log_decision(state_dir, row):
+def log_decision(state_dir: str, row: dict[str, Any]) -> None:
     _append(os.path.join(state_dir, "decisions.jsonl"), row)
 
 
-def scenario_of(metrics):
+def scenario_of(metrics: dict[str, Any] | None) -> str | None:
     if not metrics or not metrics.get("regime"):
         return None
     return f"{metrics['regime']}|{metrics.get('trend') or 'flat'}"
 
 
-def log_reward(state_dir, date, arm_id, source, closed):
+def log_reward(state_dir: str, date: str, arm_id: str, source: str, closed: dict[str, Any]) -> dict[str, Any]:
     risk = max(closed.get("max_loss") or 0, 1e-9)
-    reward = max(-1.5, min(1.5, closed["pnl"] / risk))
+    reward = max(-REWARD_CLIP, min(REWARD_CLIP, closed["pnl"] / risk))
     row = {"date": date, "arm": arm_id, "source": source, "pnl": closed["pnl"], "max_loss": closed.get("max_loss"),
            "reward": round(reward, 4), "weight": 1.0 if source == "live" else SHADOW_WEIGHT,
            "structure": closed.get("structure"), "exit_rule": (closed.get("close_reason") or ["?"])[0],
@@ -81,7 +68,7 @@ def log_reward(state_dir, date, arm_id, source, closed):
     return row
 
 
-def _posterior(rows, arm_id, mean0, var0, scenario=None):
+def _posterior(rows: list[dict[str, Any]], arm_id: str, mean0: float, var0: float, scenario: str | None = None) -> dict[str, Any]:
     prec, num, n_live, n_shadow, pnl = 1 / var0, mean0 / var0, 0, 0, 0.0
     for r in rows:
         if r["arm"] != arm_id or (scenario is not None and r.get("scenario") != scenario):
@@ -95,7 +82,7 @@ def _posterior(rows, arm_id, mean0, var0, scenario=None):
             "n_shadow": n_shadow, "n": n_live + n_shadow, "live_pnl": round(pnl, 2)}
 
 
-def status_of(b):
+def status_of(b: dict[str, Any]) -> str:
     if b["n"] >= 8 and b["mean"] + b["sd"] < 0:
         return "retired"
     if b["n"] >= 5 and b["mean"] > 0:
@@ -103,7 +90,7 @@ def status_of(b):
     return "probation"
 
 
-def beliefs(cfg, state_dir, scenario=None):
+def beliefs(cfg: dict[str, Any], state_dir: str, scenario: str | None = None) -> dict[str, dict[str, Any]]:
     """All-scenario belief per arm; with a scenario, that belief becomes the prior for the scenario's own."""
     rows = read_log(os.path.join(state_dir, "rewards.jsonl"))
     out = {}
@@ -118,9 +105,9 @@ def beliefs(cfg, state_dir, scenario=None):
     return out
 
 
-def playbook(cfg, state_dir):
+def playbook(cfg: dict[str, Any], state_dir: str) -> dict[str, list[dict[str, Any]]]:
     rows = read_log(os.path.join(state_dir, "rewards.jsonl"))
-    scen = sorted({r.get("scenario") for r in rows if r.get("scenario")})
+    scen = sorted({r["scenario"] for r in rows if r.get("scenario")})
     book = {}
     for sc in scen:
         b = beliefs(cfg, state_dir, sc)
@@ -129,7 +116,7 @@ def playbook(cfg, state_dir):
     return book
 
 
-def choose(feasible_ids, belief, seed_text):
+def choose(feasible_ids: list[str], belief: dict[str, dict[str, Any]], seed_text: str) -> tuple[str | None, dict[str, float]]:
     """Thompson sampling, seeded by the date: same day, same draw."""
     rng = random.Random(int(hashlib.sha256(seed_text.encode()).hexdigest()[:16], 16))
     draws = {aid: round(rng.gauss(belief[aid]["mean"], belief[aid]["sd"]), 4) for aid in sorted(belief)}
@@ -137,7 +124,8 @@ def choose(feasible_ids, belief, seed_text):
     return pick, draws
 
 
-def run_shadows(state, snap, hist, today, cfg, state_dir, strategy, broker):
+def run_shadows(state: dict[str, Any], snap: Snapshot, hist: list[dict[str, Any]], today: dt.date, cfg: dict[str, Any], state_dir: str,
+                strategy: ModuleType, broker: ModuleType) -> list[dict[str, Any]]:
     """Advance every arm's shadow book one live day: exits first, then a possible entry."""
     books = state.setdefault("shadow_books", {})
     closed_rows = []

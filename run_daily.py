@@ -5,41 +5,42 @@
   python3 run_daily.py --no-orders           # same, but the ledger uses model fills (no Alpaca orders)
   python3 run_daily.py --snap S --now "2026-12-21 15:40"                # replay a saved snapshot (no orders)
   python3 run_daily.py --chain F --history H --now "2026-12-21 15:40"   # replay saved Cboe-format files
-  python3 run_daily.py --restore out/agent.json                         # rebuild code + state from a bundle
-
-Trades happen only when the quotes are from today's session (Eastern time) and only once per trading day.
-Otherwise the run is a preview: it shows what the rules would do next, and changes nothing.
+  python3 run_daily.py --restore <bundle.json>                          # rebuild code + state from a pack.py bundle
 """
+from __future__ import annotations
+
 import argparse
 import copy
 import datetime as dt
 import json
 import os
 import sys
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 try:
     from antpaper import alpaca, broker, data, execute, learner, strategy
-except ImportError:  # empty folder: only --restore can run until the bundle rebuilds the package
-    alpaca = broker = data = execute = learner = strategy = None
+except ImportError:
+    package_missing_until_restore = None
+    alpaca = broker = data = execute = learner = strategy = package_missing_until_restore  # type: ignore[assignment]
+
+if TYPE_CHECKING:
+    from antpaper.contract import Option, Snapshot
 
 ET = ZoneInfo("America/New_York")
-SOURCE_FILES = ["config.json", "run_daily.py", "allocate.py", "pack.py", "antpaper/__init__.py", "antpaper/pricing.py",
-                "antpaper/data.py", "antpaper/alpaca.py", "antpaper/execute.py", "antpaper/learner.py", "antpaper/strategy.py",
-                "antpaper/broker.py", "tests/test_rules.py", "ops/promote.py", "ops/docs.py", "ops/talk.py", "ops/fund_report.py", "ops/metrics.py", "ops/results.py", "ops/checks.py", "ops/sheet.py", "ops/pipeline.py", "ops/experiment.py", "ops/experiments.json",
-                "antpaper/events.py", "events.json", "ops/consistency_key.json",
-                "ops/scorecard.json", "sleeves/SPY.json", "research/backtest.py", "run_desk.py", "desk.json", "antpaper/vrp.py",
-                "ops/test_trade.py", "ops/dashboard_data.py", "ops/dashboard_docs.py", "ops/listener.sh"]   # code only; pack.py adds docs and state
-
 RULES = [
     ("R1", "Risk gates", "At most {max_open_positions} position open; stop trading below ${min_equity:,.0f} equity; no new trades while the kill switch file state/HALT exists."),
-    ("R2", "Expiry", "Use the expiry closest to {target_dte} days out, within {min_dte}-{max_dte} days; skip blackout dates. An event inside the trade's life (config events) blocks it (earnings) or halves its size (Fed, CPI, jobs)."),
-    ("R3", "Regime", "At-the-money implied vol / {rv_window}-day realized vol: >= {sell_if_iv_over_rv} sell premium (full size), <= {buy_if_iv_under_rv} buy premium (full size), in between sell premium at half size."),
+    ("R2", "Expiry", "Use the expiry closest to {target_dte} days out, within {min_dte}-{max_dte} days; skip blackout dates. "
+                     "An event inside the trade's life (config events) blocks it (earnings) or halves its size (Fed, CPI, jobs)."),
+    ("R3", "Regime", "At-the-money implied vol / {rv_window}-day realized vol: >= {sell_if_iv_over_rv} sell premium (full size), "
+                     "<= {buy_if_iv_under_rv} buy premium (full size), in between sell premium at half size."),
     ("R4", "Trend", "Price vs {trend_window}-day average: above +{trend_band:.0%} is up, below -{trend_band:.0%} is down, else flat."),
-    ("R5", "Structure", "Selling: up -> put credit spread, down -> call credit spread, flat -> iron condor. Buying: up -> call debit spread, down -> put debit spread, flat -> no trade."),
-    ("R6", "Strikes", "Short leg nearest 0.20 delta (then 0.25, 0.30 if the price check fails), wing ${width:g} further out (max ${max_width:g}). Debit spreads: long leg nearest {debit_long_delta:.2f} delta, short leg ${debit_width:g} away. Every leg must be liquid."),
+    ("R5", "Structure", "Selling: up -> put credit spread, down -> call credit spread, flat -> iron condor. "
+                        "Buying: up -> call debit spread, down -> put debit spread, flat -> no trade."),
+    ("R6", "Strikes", "Short leg nearest 0.20 delta (then 0.25, 0.30 if the price check fails), wing ${width:g} further out (max ${max_width:g}). "
+                      "Debit spreads: long leg nearest {debit_long_delta:.2f} delta, short leg ${debit_width:g} away. Every leg must be liquid."),
     ("R7", "Price check", "Credit after slippage >= {min_credit_frac:.0%} of width ({condor_min_credit_frac:.0%} for a condor); debit <= {max_debit_frac:.0%} of width."),
     ("R8", "Size", "Contracts so the max loss (with commissions) is <= {risk_frac_full:.0%} of equity ({risk_frac_neutral:.0%} in the neutral regime) and fits in cash."),
     ("R9", "Expiry day", "Never hold into expiry: close at the expiry-day quotes. A missed expiry settles at intrinsic value."),
@@ -49,32 +50,34 @@ RULES = [
     ("R13", "Hold", "Otherwise hold, and mark at mid prices."),
     ("R14", "Fills", "Paper fills at mid worsened by {slippage_frac:.0%} of the bid-ask spread, plus ${commission_per_contract:.2f} per contract per leg."),
     ("R15", "Cadence", "One trading decision per day; no new entry on a day a trade was closed."),
-    ("R16", "Execution", "One multi-leg limit order on the Alpaca paper account, starting at the model price and stepping toward the natural price every {chase_wait_sec}s; cancel if unfilled. An unfilled entry means no trade; an unfilled exit is retried next run."),
-    ("R17", "Learning", "Levers (spread width x short delta) are chosen by Thompson sampling over beliefs learned from rewards (P&L / max loss); every setting also runs a shadow book with model fills. Hard limits and R1-R16 never change."),
+    ("R16", "Execution", "One multi-leg limit order on the Alpaca paper account, starting at the model price and stepping toward the natural price every {chase_wait_sec}s; "
+                         "cancel if unfilled. An unfilled entry means no trade; an unfilled exit is retried next run."),
+    ("R17", "Learning", "Levers (spread width x short delta) are chosen by Thompson sampling over beliefs learned from rewards (P&L / max loss); "
+                        "every setting also runs a shadow book with model fills. Hard limits and R1-R16 never change."),
 ]
 
 
-def jdump(obj, path):
+def jdump(obj: object, path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(obj, f, indent=1, default=str)
 
 
-def load_json(path, default=None):
+def load_json(path: str, default: Any = None) -> Any:
     if os.path.exists(path):
         with open(path) as f:
             return json.load(f)
     return default
 
 
-def next_weekday(d):
+def next_weekday(d: dt.date) -> dt.date:
     d = d + dt.timedelta(days=1)
     while d.weekday() >= 5:
         d += dt.timedelta(days=1)
     return d
 
 
-def restore(bundle_path):
+def restore(bundle_path: str) -> None:
     b = load_json(bundle_path)
     for m in b["meta"]:
         if m.get("path"):
@@ -85,7 +88,7 @@ def restore(bundle_path):
             print("restored", m["path"])
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--chain"); ap.add_argument("--history")
     ap.add_argument("--now", help="Eastern time 'YYYY-MM-DD HH:MM' (replays and tests)")
@@ -118,7 +121,7 @@ def main():
         snap = data.parse_chain(data.load_raw(a.chain), cfg["symbol"])
         hist = data.parse_history(data.load_raw(a.history)) if a.history else []
         raw_paths = [a.chain] + ([a.history] if a.history else [])
-    else:  # live source: the Alpaca paper account's market data
+    else:
         clock = alpaca.clock(a.state)
         snap, hist, raw = alpaca.build_snapshot(cfg["symbol"], now.date(), cfg, a.state)
         raw_paths = [data.save_raw({"snap": snap, "history": hist}, a.state, "snap", stamp),
@@ -130,22 +133,25 @@ def main():
     asof = dt.datetime.fromisoformat(snap["asof"])
     snap_date = asof.date()
     in_session = snap_date == now.date() and now.weekday() < 5 and asof.time() >= dt.time(9, 30)
-    if clock is not None:  # Alpaca knows holidays and early closes; trade only near the close
+    if clock is not None:
         close_at = alpaca._et(clock.get("next_close")) if clock.get("next_close") else None
         mins_left = (close_at - now).total_seconds() / 60 if close_at else None
-        in_session = (in_session and bool(clock.get("is_open")) and mins_left is not None
-                      and 0 < mins_left <= cfg["trade_window_min"])
+        open_and_near_close_per_alpaca_calendar = (bool(clock.get("is_open")) and mins_left is not None
+                                                   and 0 < mins_left <= cfg["trade_window_min"])
+        in_session = in_session and open_and_near_close_per_alpaca_calendar
     already = state["last_trade_date"] == snap_date.isoformat()
     live = in_session and not already
     today = snap_date if live else next_weekday(now.date()) if not in_session else snap_date
 
-    exits = []
+    exits: list[dict[str, Any]] = []
     if live:
         for pos in list(state["positions"]):
-            exp = dt.date.fromisoformat(pos["expiry"])
-            if exp < snap_date:  # missed expiry: settle at that day's close (or today's price if unknown)
-                c = next((r["close"] for r in hist if r["date"] == pos["expiry"]), snap["spot"])
-                done = broker.close_position(state, pos, snap, snap_date, cfg, ["R9", f"Expired {pos['expiry']}; settled at intrinsic, price ${c:.2f}."], settle_spot=c)
+            missed_expiry = dt.date.fromisoformat(pos["expiry"]) < snap_date
+            if missed_expiry:
+                expiry_close_or_todays_spot = next((r["close"] for r in hist if r["date"] == pos["expiry"]), snap["spot"])
+                done = broker.close_position(state, pos, snap, snap_date, cfg,
+                                             ["R9", f"Expired {pos['expiry']}; settled at intrinsic, price ${expiry_close_or_todays_spot:.2f}."],
+                                             settle_spot=expiry_close_or_todays_spot)
                 exits.append(done)
                 continue
             do_close, reason, info = strategy.decide_exit(pos, snap, snap_date, cfg)
@@ -168,8 +174,9 @@ def main():
             learner.log_reward(a.state, snap_date.isoformat(), done["arm"], "live", done)
     eq_now = broker.equity(state, snap)
     account = {"equity": eq_now, "cash": state["cash"], "open_positions": len(state["positions"])}
-    halted = os.path.exists(os.path.join(a.state, "HALT"))
-    if halted:  # kill switch: exits still run, nothing new opens
+    decision: dict[str, Any]
+    new_entries_halted = os.path.exists(os.path.join(a.state, "HALT"))
+    if new_entries_halted:
         decision = {"action": "none", "metrics": {}, "reasons": [["R1", "Kill switch: state/HALT exists, so no new trades. Delete it to resume."]]}
     elif live and exits:
         decision = {"action": "none", "metrics": {}, "reasons": [["R15", "A trade was closed today; the next entry waits for tomorrow's run."]]}
@@ -231,7 +238,7 @@ def main():
     summary(state, snap, decision, mode, exits)
 
 
-def choose_arm(snap, hist, account, today, cfg, state_dir):
+def choose_arm(snap: Snapshot, hist: list[dict[str, Any]], account: dict[str, Any], today: dt.date, cfg: dict[str, Any], state_dir: str) -> dict[str, Any]:
     """R17: evaluate every lever setting under the full rules; Thompson-sample among the ones allowed."""
     by_arm = {a["id"]: strategy.decide_entry(snap, hist, account, today, learner.arm_cfg(cfg, a)) for a in learner.arms(cfg)}
     scen = next((learner.scenario_of(d.get("metrics")) for d in by_arm.values() if d.get("metrics", {}).get("regime")), None)
@@ -247,27 +254,28 @@ def choose_arm(snap, hist, account, today, cfg, state_dir):
         dec = copy.deepcopy(base)
         dec["action"] = "none"
         dec["reasons"].append(["R17", f"Only retired lever settings ({', '.join(retired)}) pass the rules in scenario {scen}. No trade."])
-    elif pick is None:  # explain with the default lever's reasons
-        base = by_arm.get(cfg.get("lever_default")) or next(iter(by_arm.values()))
-        dec = copy.deepcopy(base)
+    elif pick is None:
+        default_lever_explains_no_trade = by_arm.get(cfg.get("lever_default")) or next(iter(by_arm.values()))
+        dec = copy.deepcopy(default_lever_explains_no_trade)
         dec["reasons"].append(["R17", f"None of the {len(by_arm)} lever settings passes the rules today. No trade."])
     else:
         dec = copy.deepcopy(by_arm[pick])
         dec["arm"] = pick
         dec["scenario"] = scen
         dec["reasons"].append(["R17", f"Scenario {scen}. Levers {pick}: Thompson draw {draws[pick]:+.3f} was best of {len(feasible)} allowed settings "
-                                      f"(belief {belief[pick]['mean']:+.3f} +/- {belief[pick]['sd']:.3f}, {belief[pick]['n_live']} live / {belief[pick]['n_shadow']} shadow trades)."])
+                                      f"(belief {belief[pick]['mean']:+.3f} +/- {belief[pick]['sd']:.3f}, "
+                                      f"{belief[pick]['n_live']} live / {belief[pick]['n_shadow']} shadow trades)."])
     dec["arm_table"] = table
     dec["scenario"] = scen
     dec.setdefault("metrics", {})["scenario"] = scen
     return dec
 
 
-def quotes_of(snap):
+def quotes_of(snap: Snapshot) -> dict[str, Option]:
     return {o["symbol"]: o for o in snap["options"]}
 
 
-def load_sleeve_cfg(name):
+def load_sleeve_cfg(name: str) -> dict[str, Any]:
     cfg = load_json(os.path.join(HERE, "config.json"))
     if name != "ANT":
         cfg.update(load_json(os.path.join(HERE, "sleeves", f"{name}.json")))
@@ -275,19 +283,20 @@ def load_sleeve_cfg(name):
     return cfg
 
 
-def reconcile(state, state_dir):
+def reconcile(state: dict[str, Any], state_dir: str) -> dict[str, Any]:
     """Compare the ledger's open legs with the Alpaca paper account's option positions."""
-    want = {}
+    want: dict[str, int] = {}
     for p in state["positions"]:
         for l in p["legs"]:
             want[l["symbol"]] = want.get(l["symbol"], 0) + (p["contracts"] if l["side"] == "buy" else -p["contracts"])
     try:
         root = state.get("symbol_root") or ""
         have = {x["symbol"]: int(float(x["qty"])) for x in alpaca.positions(state_dir)
-                if x.get("asset_class") == "us_option" and data.OCC.match(x["symbol"]) and data.OCC.match(x["symbol"]).group(1) == root}
+                if x.get("asset_class") == "us_option" and (occ := data.OCC.match(x["symbol"])) and occ.group(1) == root}
         sys.path.insert(0, os.path.join(HERE, "ops"))
-        import test_trade  # client-requested TEST orders share the account: take their filled legs out
-        for s, q in test_trade.holdings().items():
+        import test_trade  # type: ignore[import-not-found]
+        client_test_order_legs = test_trade.holdings()
+        for s, q in client_test_order_legs.items():
             if s in have:
                 have[s] -= q
         have = {s: q for s, q in have.items() if q}
@@ -297,21 +306,14 @@ def reconcile(state, state_dir):
     return {"ok": not diff, "ledger": want, "alpaca": have, "diff": diff}
 
 
-def write_outputs(state, snap, decision, mode, cfg, out):
-    code = []
-    for rel in SOURCE_FILES:
-        p = os.path.join(HERE, rel)
-        if os.path.exists(p):
-            with open(p) as f:
-                code.append({"label": rel, "path": rel, "value": f.read(), "type": "code",
-                             "lang": "python" if rel.endswith(".py") else "json" if rel.endswith(".json") else "markdown"})
+def write_outputs(state: dict[str, Any], snap: Any, decision: dict[str, Any], mode: str, cfg: dict[str, Any], out: str) -> None:
     src = [{"label": "Data", "value": f"{snap.get('source') or 'Saved quotes'} for {cfg['symbol']}; quotes as of {snap['asof']} ET. Paper trading only: no real-money orders."}]
-    meta = code + src
     eq = broker.equity(state, snap)
     closed = state["closed"]
     wins = sum(1 for c in closed if c["won"])
     last = state["daily"][-1] if state["daily"] else None
-    pos_rows, open_val = [], 0.0
+    pos_rows: list[dict[str, Any]] = []
+    open_val = 0.0
     for p in state["positions"]:
         val, marks = broker.mark_position(p, snap)
         open_val += val
@@ -321,7 +323,7 @@ def write_outputs(state, snap, decision, mode, cfg, out):
             pos_rows.append({"id": p["id"], "leg": f"{'Long' if sign > 0 else 'Short'} {l['strike']:g} {'call' if l['right'] == 'C' else 'put'}",
                              "symbol": l["symbol"], "expiry": p["expiry"], "contracts": p["contracts"], "entry": l["fill"],
                              "mark": mk.get(l["symbol"]), "pnl": round(sign * (mk.get(l["symbol"], 0) - l["fill"]) * 100 * p["contracts"], 2)})
-    trade_rows = []
+    trade_rows: list[dict[str, Any]] = []
     for t in closed + state["positions"]:
         shorts = "/".join(f"{l['strike']:g}{l['right']}" for l in t["legs"])
         trade_rows.append({"id": t["id"], "status": "closed" if "closed" in t else "open", "opened": t["opened"],
@@ -357,12 +359,10 @@ def write_outputs(state, snap, decision, mode, cfg, out):
     files = {"key": key, "daily": state["daily"], "trades": trade_rows, "position": pos_rows,
              "decision": decision_rows, "rules": rule_rows, "events": state["events"][-50:]}
     for name, rows in files.items():
-        jdump({"rows": rows, "meta": meta}, os.path.join(out, f"{name}.json"))
-    bundle_meta = code + [{"label": "state/state.json", "path": "state/state.json", "value": json.dumps(state, indent=1, default=str), "type": "code", "lang": "json"}]
-    jdump({"rows": [{"path": c["path"], "chars": len(c["value"])} for c in bundle_meta], "meta": bundle_meta}, os.path.join(out, "agent.json"))
+        jdump({"rows": rows, "meta": src}, os.path.join(out, f"{name}.json"))
 
 
-def summary(state, snap, decision, mode, exits):
+def summary(state: dict[str, Any], snap: Any, decision: dict[str, Any], mode: str, exits: list[dict[str, Any]]) -> None:
     eq = broker.equity(state, snap)
     print(f"[{mode}] quotes {snap['asof']} ET, {snap['symbol']} ${snap['spot']:.2f}, equity ${eq:,.2f}, cash ${state['cash']:,.2f}")
     for x in exits:

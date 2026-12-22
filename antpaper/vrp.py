@@ -1,31 +1,23 @@
-"""Desk v2 (rules 2.0.0): VRP credit-spread screener, JSON decision gate, and automatic exits.
-
-Pure functions, no network: the runner (run_desk.py) fetches data and places orders.
-- screen(): candidates where IV30 - RV30 >= 3 vol points, 30-45 DTE, short leg 0.15-0.25 delta, liquid legs.
-- validate(): the strict JSON decision schema the agents must return.
-- gate(): hard guardrails no agent can override: earned risk per trade (cap 10%), 10% portfolio heat, 1 position per
-  sector, the decision must match a screened candidate, no binary catalyst.
-- spreads_from_positions() + exit_signal(): rebuild spreads from the broker's positions and close at
-  50% of max profit, a loss of 1.75x the credit, or 7 days to expiry. Unpaired legs are an alarm.
-"""
+"""VRP credit-spread screen, decision check, hard gate and exit signals; pure functions, no network."""
 import datetime as dt
 import math
 import re
+from collections.abc import Mapping
+from typing import Any
+
+from .contract import Candidate, ClosedTrade, Decision, ExitRule, OpenRisk, Option, Quote, Right, Snapshot, Spread, Strategy
+from .validate import contract_problems
 
 OCC = re.compile(r"^([A-Z]{1,6})(\d{6})([CP])(\d{8})$")
-STRATEGIES = ("BULL_PUT_SPREAD", "BEAR_CALL_SPREAD")
-SCHEMA = {"ticker": str, "strategy": str, "expiration": str, "short_strike": (int, float), "long_strike": (int, float),
-          "decision": str, "confidence_score": (int, float), "binary_catalyst_detected": bool, "sector": str,
-          "veto_reasons": list, "concise_rationale": str}
 
 
-def mid(q):
+def mid(q: Quote | None) -> float | None:
     if not q or q.get("bid") is None or q.get("ask") is None or q["ask"] <= 0 or q["ask"] < q["bid"]:
         return None
     return (q["bid"] + q["ask"]) / 2
 
 
-def parse_occ(sym):
+def parse_occ(sym: str) -> dict[str, Any] | None:
     m = OCC.match(sym)
     if not m:
         return None
@@ -34,7 +26,7 @@ def parse_occ(sym):
             "strike": int(k) / 1000.0}
 
 
-def realized_vol(closes, window):
+def realized_vol(closes: list[float], window: int) -> float | None:
     c = [x for x in closes if x and x > 0][-(window + 1):]
     if len(c) < window + 1:
         return None
@@ -43,16 +35,16 @@ def realized_vol(closes, window):
     return math.sqrt(sum((x - m) ** 2 for x in r) / (len(r) - 1) * 252)
 
 
-def atm_iv(options, spot, expiry):
+def atm_iv(options: list[Option], spot: float, expiry: str) -> float | None:
     rows = [o for o in options if o["expiry"] == expiry and o.get("iv")]
     if not rows:
         return None
     k = min({o["strike"] for o in rows}, key=lambda s: abs(s - spot))
-    ivs = [o["iv"] for o in rows if o["strike"] == k]
+    ivs = [iv for o in rows if o["strike"] == k and (iv := o.get("iv"))]
     return sum(ivs) / len(ivs)
 
 
-def iv_30(options, spot, today, days=30):
+def iv_30(options: list[Option], spot: float, today: dt.date, days: int = 30) -> float | None:
     """ATM implied vol at `days`, interpolated in total variance between the expiries around it."""
     pts = []
     for e in sorted({o["expiry"] for o in options}):
@@ -74,7 +66,7 @@ def iv_30(options, spot, today, days=30):
     return (below[-1] if below else above[0])[1]
 
 
-def trend(closes, fast, slow, spot):
+def trend(closes: list[float], fast: int, slow: int, spot: float) -> tuple[str, float | None, float | None]:
     if len(closes) < slow:
         return "unknown", None, None
     f, s = sum(closes[-fast:]) / fast, sum(closes[-slow:]) / slow
@@ -85,7 +77,7 @@ def trend(closes, fast, slow, spot):
     return "mixed", f, s
 
 
-def leg_ok(q, cfg):
+def leg_ok(q: Quote, cfg: dict[str, Any]) -> bool:
     m = mid(q)
     if m is None or q["bid"] < cfg["min_bid"]:
         return False
@@ -93,7 +85,20 @@ def leg_ok(q, cfg):
     return spr <= cfg["max_leg_spread_abs"] or spr <= cfg["max_leg_spread_rel"] * m
 
 
-def screen(snap, closes, today, cfg, name):
+def strike_is_inside_20_day_range(right: Right, strike: float, low20: float | None, high20: float | None) -> bool:
+    """D2: sell puts only below the 20-day low, calls only above the 20-day high."""
+    bound = low20 if right == "P" else high20
+    assert bound is not None
+    return strike > bound if right == "P" else strike < bound
+
+
+def _delta(o: Option) -> float:
+    delta = o.get("delta")
+    assert delta is not None
+    return delta
+
+
+def screen(snap: Snapshot, closes: list[float], today: dt.date, cfg: dict[str, Any], name: str) -> tuple[dict[str, Any], list[Candidate]]:
     """Return (metrics, candidates). Deterministic: same snapshot in, same candidates out."""
     u = next(x for x in cfg["universe"] if x["symbol"] == name)
     spot, opts = snap["spot"], snap["options"]
@@ -103,10 +108,10 @@ def screen(snap, closes, today, cfg, name):
     lo20 = min(closes[-cfg["trend_fast"]:]) if len(closes) >= cfg["trend_fast"] else None
     hi20 = max(closes[-cfg["trend_fast"]:]) if len(closes) >= cfg["trend_fast"] else None
     spread = (iv - rv) if iv is not None and rv is not None else None
-    metrics = {"ticker": name, "sector": u["sector"], "spot": spot, "asof": snap.get("asof"), "iv30": iv, "rv30": rv,
+    metrics: dict[str, Any] = {"ticker": name, "sector": u["sector"], "spot": spot, "asof": snap.get("asof"), "iv30": iv, "rv30": rv,
                "iv_rv_spread": spread, "trend": tr, "sma_fast": f, "sma_slow": s, "low20": lo20, "high20": hi20,
                "reasons": []}
-    if spread is None:
+    if iv is None or rv is None or spread is None:
         metrics["reasons"].append("no IV or RV: no trade")
         return metrics, []
     if spread < cfg["min_iv_rv_spread"]:
@@ -118,24 +123,27 @@ def screen(snap, closes, today, cfg, name):
         metrics["reasons"].append(f"no expiry {cfg['min_dte']}-{cfg['max_dte']} days out: no trade")
         return metrics, []
     expiry = exps[0]
-    strategies = {"up": ["BULL_PUT_SPREAD"], "down": ["BEAR_CALL_SPREAD"]}.get(tr, [])
+    structures_by_trend: dict[str, list[Strategy]] = {"up": ["BULL_PUT_SPREAD"], "down": ["BEAR_CALL_SPREAD"]}
+    strategies = structures_by_trend.get(tr, [])
     if not strategies:
         metrics["reasons"].append(f"trend {tr}: no clear structure, default is no trade")
     by_key = {(o["expiry"], o["right"], o["strike"]): o for o in opts}
-    cands = []
+    cands: list[Candidate] = []
     for strat in strategies:
-        right = "P" if strat == "BULL_PUT_SPREAD" else "C"
-        shorts = [o for o in opts if o["expiry"] == expiry and o["right"] == right and o.get("delta") is not None
-                  and cfg["short_delta_min"] <= abs(o["delta"]) <= cfg["short_delta_max"]]
-        shorts.sort(key=lambda o: abs(abs(o["delta"]) - cfg["short_delta_target"]))
-        for sh in shorts:
+        right: Right = "P" if strat == "BULL_PUT_SPREAD" else "C"
+        shorts_nearest_target_first = [o for o in opts if o["expiry"] == expiry and o["right"] == right and o.get("delta") is not None
+                                       and cfg["short_delta_min"] <= abs(_delta(o)) <= cfg["short_delta_max"]]
+        shorts_nearest_target_first.sort(key=lambda o: abs(abs(_delta(o)) - cfg["short_delta_target"]))
+        for sh in shorts_nearest_target_first:
             k_long = sh["strike"] - u["width"] if right == "P" else sh["strike"] + u["width"]
             lg = by_key.get((expiry, right, k_long))
             if not lg or not leg_ok(sh, cfg) or not leg_ok(lg, cfg):
                 continue
-            if cfg.get("require_support") and (sh["strike"] > lo20 if right == "P" else sh["strike"] < hi20):
-                continue    # D2: sell puts only below the 20-day low, calls only above the 20-day high
-            credit_mid = mid(sh) - mid(lg)
+            if cfg.get("require_support") and strike_is_inside_20_day_range(right, sh["strike"], lo20, hi20):
+                continue
+            short_mid, long_mid = mid(sh), mid(lg)
+            assert short_mid is not None and long_mid is not None
+            credit_mid = short_mid - long_mid
             slip = cfg["slippage_frac"] * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"]))
             credit = round(credit_mid - slip, 2)
             if credit < cfg["min_credit_frac"] * u["width"]:
@@ -145,37 +153,24 @@ def screen(snap, closes, today, cfg, name):
             cands.append({"ticker": name, "sector": u["sector"], "strategy": strat, "expiration": expiry,
                           "dte": (dt.date.fromisoformat(expiry) - today).days,
                           "short_strike": sh["strike"], "long_strike": k_long, "short_symbol": sh["symbol"],
-                          "long_symbol": lg["symbol"], "short_delta": round(sh["delta"], 3),
+                          "long_symbol": lg["symbol"], "short_delta": round(_delta(sh), 3),
                           "short_quote": [sh["bid"], sh["ask"]], "long_quote": [lg["bid"], lg["ask"]],
                           "credit_mid": round(credit_mid, 3), "credit_limit": credit, "width": u["width"],
                           "credit_frac": round(credit / u["width"], 3), "max_loss_per_contract": max_loss,
-                          "breakeven": round(be, 2), "pop_approx": round(1 - abs(sh["delta"]), 3),
+                          "breakeven": round(be, 2), "pop_approx": round(1 - abs(_delta(sh)), 3),
                           "short_vs_low20": round(sh["strike"] / lo20 - 1, 4) if lo20 and right == "P" else None,
                           "short_vs_high20": round(sh["strike"] / hi20 - 1, 4) if hi20 and right == "C" else None,
                           "iv30": round(iv, 4), "rv30": round(rv, 4), "iv_rv_spread": round(spread, 4)})
-            break  # one candidate per structure: the liquid strike nearest the target delta
+            break
     if strategies and not cands:
         metrics["reasons"].append("no liquid strike pair passed the delta, bid-ask, 20-day range and credit checks")
     return metrics, cands
 
 
-def validate(d):
-    errs = []
-    if not isinstance(d, dict):
-        return ["decision is not a JSON object"]
-    for k, t in SCHEMA.items():
-        if k not in d:
-            errs.append(f"missing '{k}'")
-        elif not isinstance(d[k], t) or (t is not bool and isinstance(d[k], bool)):
-            errs.append(f"'{k}' has the wrong type")
+def validate(d: Any) -> list[str]:
+    errs = contract_problems(d, Decision)
     if errs:
         return errs
-    if d["strategy"] not in STRATEGIES:
-        errs.append("strategy must be BULL_PUT_SPREAD or BEAR_CALL_SPREAD")
-    if d["decision"] not in ("APPROVE", "VETO"):
-        errs.append("decision must be APPROVE or VETO")
-    if not 0 <= d["confidence_score"] <= 100:
-        errs.append("confidence_score must be 0-100")
     try:
         dt.date.fromisoformat(d["expiration"])
     except ValueError:
@@ -185,19 +180,17 @@ def validate(d):
     return errs
 
 
-def scenario_key(c):
-    """Scenario a trade belongs to for sizing: structure and trend (e.g. BULL_PUT_SPREAD|up)."""
+def scenario_key(c: Candidate) -> str:
+    """Sizing scenario: structure and trend, e.g. BULL_PUT_SPREAD|up."""
     return f"{c['strategy']}|{(c.get('metrics') or {}).get('trend', '?')}"
 
 
-def earned_risk_frac(trades, key, cfg):
-    """Risk fraction this scenario has earned. New scenarios start in probation; each tier needs N closed trades in
-    the same scenario with a win rate and profit factor above the bars; a run of losses drops it one tier.
-    Never above cfg['risk_per_trade_frac'] (the client's hard cap)."""
+def earned_risk_frac(trades: list[ClosedTrade], key: str, cfg: dict[str, Any]) -> tuple[float, str]:
+    """Risk fraction this scenario has earned from its own closed trades, never above the client's hard cap."""
     e = cfg.get("earned_sizing")
-    cap = cfg["risk_per_trade_frac"]
+    client_hard_cap = cfg["risk_per_trade_frac"]
     if not e:
-        return cap, "no earned-sizing rules: flat cap"
+        return client_hard_cap, "no earned-sizing rules: flat cap"
     own = [t for t in trades if t.get("scenario") == key]
     wins = [t["pnl"] for t in own if t["pnl"] > 0]
     losses = [-t["pnl"] for t in own if t["pnl"] <= 0]
@@ -215,11 +208,12 @@ def earned_risk_frac(trades, key, cfg):
         tier -= 1
         tiers = sorted(e["tiers"], key=lambda t: t["min_trades"])
         frac = tiers[tier - 1]["risk_frac"] if tier > 0 else e["probation_risk_frac"]
-    frac = min(frac, cap)
-    return frac, f"{key}: {len(own)} closed trade(s), tier {tier}, risk {frac * 100:.1f}% of equity (cap {cap * 100:.0f}%)"
+    frac = min(frac, client_hard_cap)
+    return frac, f"{key}: {len(own)} closed trade(s), tier {tier}, risk {frac * 100:.1f}% of equity (cap {client_hard_cap * 100:.0f}%)"
 
 
-def gate(d, candidates, open_spreads, equity, cfg, trades=None):
+def gate(d: Any, candidates: list[Candidate], open_spreads: list[OpenRisk], equity: float, cfg: dict[str, Any],
+         trades: list[ClosedTrade] | None = None) -> tuple[bool, list[str], int]:
     """Hard guardrails. Returns (ok, reasons, contracts)."""
     errs = validate(d)
     if errs:
@@ -255,11 +249,10 @@ def gate(d, candidates, open_spreads, equity, cfg, trades=None):
                   f"heat after ${heat + n * c['max_loss_per_contract']:,.0f} <= ${cfg['max_heat_frac'] * equity:,.0f}"], n
 
 
-def spreads_from_positions(positions, cfg):
-    """Group the broker's option positions into spreads (one short + one long, same root, expiry and right).
-    Returns (spreads, alarms). A short leg without its long leg is an alarm: risk is not defined."""
+def spreads_from_positions(positions: list[dict[str, Any]], cfg: dict[str, Any]) -> tuple[list[Spread], list[str]]:
+    """Returns (spreads, alarms); a short leg without its long leg has undefined risk and is an alarm."""
     sectors = {u["symbol"]: u["sector"] for u in cfg["universe"]}
-    groups = {}
+    groups: dict[tuple[str, dt.date, Right], list[dict[str, Any]]] = {}
     for p in positions:
         if p.get("asset_class") != "us_option":
             continue
@@ -269,7 +262,8 @@ def spreads_from_positions(positions, cfg):
         groups.setdefault((o["root"], o["expiry"], o["right"]), []).append({**o, "symbol": p["symbol"],
                                                                          "qty": int(float(p["qty"])),
                                                                          "avg": float(p["avg_entry_price"])})
-    spreads, alarms = [], []
+    spreads: list[Spread] = []
+    alarms: list[str] = []
     for (root, exp, right), legs in groups.items():
         shorts = [l for l in legs if l["qty"] < 0]
         longs = [l for l in legs if l["qty"] > 0]
@@ -289,15 +283,16 @@ def spreads_from_positions(positions, cfg):
     return spreads, alarms
 
 
-def exit_signal(s, quotes, today, cfg):
-    """Close reason for an open spread, or None. Uses the cost to close now (buy short at ask, sell long at bid)."""
+def exit_signal(s: Spread | dict[str, Any], quotes: Mapping[str, Quote], today: dt.date, cfg: dict[str, Any]) -> tuple[ExitRule, str] | None:
+    """Close reason for an open spread, or None; the cost to close is priced at mids."""
     dte = (dt.date.fromisoformat(s["expiry"]) - today).days
     if dte <= cfg["exit_dte"]:
         return ("DTE_EXIT", f"{dte} days to expiry <= {cfg['exit_dte']}: close, no expiration-week risk")
     qs, ql = quotes.get(s["short_symbol"]), quotes.get(s["long_symbol"])
-    if mid(qs) is None or mid(ql) is None:
+    short_mid, long_mid = mid(qs), mid(ql)
+    if short_mid is None or long_mid is None:
         return None
-    cost = mid(qs) - mid(ql)
+    cost = short_mid - long_mid
     if cost <= (1 - cfg["take_profit_frac"]) * s["entry_credit"]:
         return ("TAKE_PROFIT", f"close cost {cost:.2f} <= {1 - cfg['take_profit_frac']:.0%} of credit {s['entry_credit']:.2f}")
     if cost - s["entry_credit"] >= cfg["stop_loss_mult"] * s["entry_credit"]:

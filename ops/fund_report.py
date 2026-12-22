@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import os
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -18,7 +19,7 @@ START_DATE, START_EQUITY, TBILL_RATE, FUND_RISK_LIMIT = dt.date(2026, 12, 21), 1
 SLEEVES = [("SPY", "state/SPY", "out/SPY"), ("ANT", "state", "out")]
 
 
-def load(path, default=None):
+def load(path: str, default: Any = None) -> Any:
     try:
         with open(os.path.join(HERE, path)) as f:
             return json.load(f)
@@ -26,12 +27,12 @@ def load(path, default=None):
         return default
 
 
-def tbill_pct(today):
+def tbill_pct(today: dt.date) -> float:
     """Simple T-bill return since the fund's start, in %."""
     return TBILL_RATE * max(0, (today - START_DATE).days) / 365 * 100
 
 
-def sleeve(name, state_dir, out_dir, today):
+def sleeve(name: str, state_dir: str, out_dir: str, today: dt.date) -> dict[str, Any]:
     st = load(os.path.join(state_dir, "state.json"), {}) or {}
     key = ((load(os.path.join(out_dir, "key.json"), {}) or {}).get("rows") or [{}])[0]
     rules = [r["rule"] for r in ((load(os.path.join(out_dir, "decision.json"), {}) or {}).get("rows") or [])]
@@ -48,18 +49,22 @@ def sleeve(name, state_dir, out_dir, today):
             "open_max_loss": round(risk, 2)}
 
 
-def report(today=None, account=None):
+def account_or_error_so_report_still_prints() -> dict[str, Any]:
+    try:
+        from antpaper import alpaca
+        return alpaca.account()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def report(today: dt.date | None = None, account: dict[str, Any] | None = None) -> dict[str, Any]:
     today = today or dt.date.today()
     if account is None:
-        try:
-            from antpaper import alpaca
-            account = alpaca.account()
-        except Exception as e:  # report what we can without the broker
-            account = {"error": str(e)}
+        account = account_or_error_so_report_still_prints()
     eq = float(account.get("equity") or 0) or None
     last = float(account.get("last_equity") or 0) or None
     sl = [sleeve(n, s, o, today) for n, s, o in SLEEVES]
-    reserve = []
+    reserve: list[dict[str, Any]] = []
     try:
         with open(os.path.join(HERE, "state", "reserve", "ledger.jsonl")) as f:
             reserve = [json.loads(x) for x in f if x.strip()]
@@ -73,7 +78,7 @@ def report(today=None, account=None):
             "risk_limit": FUND_RISK_LIMIT, "broker_error": account.get("error")}
 
 
-def lines(r):
+def lines(r: dict[str, Any]) -> list[str]:
     if r["equity"]:
         l1 = (f"Fund ${r['equity']:,.0f}: today {r['today_pct']:+.2f}%, since start {r['since_start_pct']:+.2f}% "
               f"(T-bills {r['tbill_since_start_pct']:+.2f}%).")

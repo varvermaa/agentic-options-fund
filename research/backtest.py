@@ -1,12 +1,6 @@
-"""DUET_FIN research: weekly (about 7-day) credit spreads on real historical option prices (Alpaca daily bars).
+"""Backtests weekly credit spreads on historical option prices against T-bills, after tax.
 
-For each Friday close: sell a put (or call, or both = iron condor) spread on the expiry 7 days later,
-strikes chosen by delta from each option's own implied vol. Mark every day at closing prices; take profit
-at 50% of credit, stop at 2x credit, else settle at expiry. Costs: a per-leg slippage each way plus fees.
-Results per strategy: trades, win rate, mean return on risk, monthly return of a $1,000 book at a given
-risk fraction (idle cash earns T-bills), worst month, and after-tax monthly vs T-bills.
-
-  python3 research/backtest.py SPY QQQ IWM      (cache in research/cache/)
+  python3 research/backtest.py SPY QQQ IWM
 """
 import datetime as dt
 import itertools
@@ -15,6 +9,8 @@ import math
 import os
 import statistics as st
 import sys
+from collections.abc import Callable
+from typing import Any, cast
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -25,9 +21,13 @@ CACHE = os.path.join(HERE, "research", "cache")
 RF = 0.0435
 START = dt.date(2024, 2, 9)
 END = dt.date(2026, 12, 11)
+SHIFT_EXPIRY_BACK_ON_HOLIDAY = dt.timedelta(days=1)
+NO_QUOTE_TODAY = KeyError
+TAX_ETF_SHORT_TERM = 0.32
+TAX_1256_BLEND = 0.6 * 0.15 + 0.4 * 0.32
 
 
-def cached(name, fn):
+def cached(name: str, fn: Callable[[], Any]) -> Any:
     p = os.path.join(CACHE, name)
     if os.path.exists(p):
         return json.load(open(p))
@@ -37,8 +37,8 @@ def cached(name, fn):
     return v
 
 
-def closes(sym):
-    def get():
+def closes(sym: str) -> dict[str, float]:
+    def get() -> dict[str, float]:
         bars = alpaca._paged(f"{alpaca.DATA}/v2/stocks/{sym}/bars",
                              {"timeframe": "1Day", "start": "2023-12-01", "end": END.isoformat(), "limit": 10000,
                               "adjustment": "raw", "feed": "sip"}, "bars")
@@ -46,13 +46,13 @@ def closes(sym):
     return cached(f"{sym}_closes.json", get)
 
 
-def occ(sym, exp, right, k):
+def occ(sym: str, exp: dt.date, right: str, k: float) -> str:
     return f"{sym}{exp.strftime('%y%m%d')}{right}{int(round(k * 1000)):08d}"
 
 
-def option_bars(sym, entry, exp, spot, step):
+def option_bars(sym: str, entry: dt.date, exp: dt.date, spot: float, step: float) -> dict[str, Any]:
     """Daily closes for strikes within +-12% of spot, both rights, entry..expiry."""
-    def get():
+    def get() -> dict[str, Any]:
         lo, hi = math.floor(spot * 0.88 / step) * step, math.ceil(spot * 1.12 / step) * step
         ks = [round(lo + i * step, 2) for i in range(int(round((hi - lo) / step)) + 1)]
         syms = [occ(sym, exp, r, k) for r in "PC" for k in ks]
@@ -66,14 +66,14 @@ def option_bars(sym, entry, exp, spot, step):
     return cached(f"{sym}_{exp.isoformat()}.json", get)
 
 
-def bs_iv(price, S, K, T, right):
+def bs_iv(price: float, S: float, K: float, T: float, right: str) -> float | None:
     try:
         return px.implied_vol(price, S, K, T, RF, right)
     except Exception:
         return None
 
 
-def realized(cl, day, n=10):
+def realized(cl: dict[str, float], day: str, n: int = 10) -> float | None:
     days = sorted(d for d in cl if d <= day)[-(n + 1):]
     if len(days) < n + 1:
         return None
@@ -81,10 +81,10 @@ def realized(cl, day, n=10):
     return st.pstdev(r) * math.sqrt(252)
 
 
-def build_trades(sym, step):
+def build_trades(sym: str, step: float) -> tuple[dict[str, float], list[str], list[dict[str, Any]]]:
     cl = closes(sym)
     days = sorted(cl)
-    trades_raw = []
+    trades_raw: list[dict[str, Any]] = []
     d = START
     while d <= END:
         if d.weekday() == 4:
@@ -92,7 +92,7 @@ def build_trades(sym, step):
             if entry in cl:
                 exp = d + dt.timedelta(days=7)
                 while exp.isoformat() not in cl and exp > d + dt.timedelta(days=4):
-                    exp -= dt.timedelta(days=1)  # holiday: Thursday expiry
+                    exp -= SHIFT_EXPIRY_BACK_ON_HOLIDAY
                 if exp.isoformat() in cl:
                     bars = option_bars(sym, d, exp, cl[entry], step)
                     if bars:
@@ -101,8 +101,8 @@ def build_trades(sym, step):
     return cl, days, trades_raw
 
 
-def pick(bars, sym, entry, exp, S, right, delta, width_frac, step, T):
-    best = None
+def pick(bars: dict[str, Any], sym: str, entry: str, exp: str, S: float, right: str, delta: float, width_frac: float, step: float, T: float) -> dict[str, Any] | None:
+    best: tuple[float, float, float] | None = None
     for s, b in bars.items():
         if s[len(sym) + 6] != right or entry not in b:
             continue
@@ -126,8 +126,9 @@ def pick(bars, sym, entry, exp, S, right, delta, width_frac, step, T):
     return {"short": ss, "long": sl, "k": k, "kl": kl, "w": w, "right": right}
 
 
-def simulate(sym, cl, raw, step, structure, delta, width_frac, slip, fee, tp=0.5, stop=2.0, filt=None):
-    out = []
+def simulate(sym: str, cl: dict[str, float], raw: list[dict[str, Any]], step: float, structure: str, delta: float,
+             width_frac: float, slip: float, fee: float, tp: float = 0.5, stop: float = 2.0, filt: str | None = None) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     for t in raw:
         entry, exp, bars = t["entry"], t["exp"], t["bars"]
         S = cl[entry]
@@ -143,7 +144,7 @@ def simulate(sym, cl, raw, step, structure, delta, width_frac, slip, fee, tp=0.5
             if "trend" in filt and S < ma:
                 continue
         rights = {"put": ["P"], "call": ["C"], "condor": ["P", "C"]}[structure]
-        legs = [pick(bars, sym, entry, exp, S, r, delta, width_frac, step, T) for r in rights]
+        legs: list[Any] = [pick(bars, sym, entry, exp, S, r, delta, width_frac, step, T) for r in rights]
         if any(l is None for l in legs):
             continue
         nlegs = 2 * len(legs)
@@ -157,8 +158,8 @@ def simulate(sym, cl, raw, step, structure, delta, width_frac, slip, fee, tp=0.5
         for d in later:
             try:
                 cost = sum(bars[l["short"]][d] - bars[l["long"]][d] for l in legs) + nlegs * slip
-            except KeyError:
-                continue  # no trade that day in a leg: keep holding
+            except NO_QUOTE_TODAY:
+                continue
             if cost <= credit * (1 - tp):
                 pnl, how = credit - cost, "tp"
                 break
@@ -174,19 +175,19 @@ def simulate(sym, cl, raw, step, structure, delta, width_frac, slip, fee, tp=0.5
     return out
 
 
-def book(trades, risk_frac, tax):
+def book(trades: list[dict[str, Any]], risk_frac: float, tax: float) -> dict[str, Any] | None:
     """Monthly returns of a $1,000-style book: each trade risks risk_frac of equity; cash earns T-bills."""
-    months = {}
+    months: dict[str, list[float]] = {}
     for t in trades:
         months.setdefault(t["entry"][:7], []).append(t["ror"])
-    rets = []
+    rets: list[float] = []
     for m in sorted(months):
         r = sum(x * risk_frac for x in months[m]) + RF / 12 * (1 - risk_frac / 2)
         rets.append(r)
     if not rets:
         return None
     gross = st.mean(rets)
-    after = gross * (1 - tax) if gross > 0 else gross * (1 - tax)  # losses offset other gains at the same rate
+    after = gross * (1 - tax)
     return {"months": len(rets), "mean": gross, "sd": st.pstdev(rets), "worst": min(rets),
             "after_tax": after, "pos_months": sum(r > 0 for r in rets) / len(rets)}
 
@@ -195,9 +196,9 @@ if __name__ == "__main__":
     syms = sys.argv[1:] or ["SPY", "QQQ", "IWM"]
     steps = {"SPY": 1, "QQQ": 1, "IWM": 1, "XSP": 1}
     slips = {"SPY": 0.02, "QQQ": 0.02, "IWM": 0.02, "XSP": 0.03}
-    TAX_ETF, TAX_1256 = 0.32, 0.6 * 0.15 + 0.4 * 0.32  # federal only: short-term ordinary vs Section 1256 60/40
-    tbill_after = RF / 12 * (1 - 0.32)
-    rows = []
+    TAX_ETF, TAX_1256 = TAX_ETF_SHORT_TERM, TAX_1256_BLEND
+    tbill_after = RF / 12 * (1 - TAX_ETF_SHORT_TERM)
+    rows: list[dict[str, Any]] = []
     for sym in syms:
         cl, days, raw = build_trades(sym, steps[sym])
         print(f"{sym}: {len(raw)} weekly expiries with option data", flush=True)
@@ -205,7 +206,7 @@ if __name__ == "__main__":
             tr = simulate(sym, cl, raw, steps[sym], structure, delta, wf, slips[sym], 0.05, filt=filt)
             if len(tr) < 20:
                 continue
-            b = book(tr, 0.25, TAX_ETF)
+            b = cast(dict[str, Any], book(tr, 0.25, TAX_ETF))
             rows.append({"sym": sym, "structure": structure, "delta": delta, "width": wf, "filter": filt or "-",
                          "n": len(tr), "win": sum(t["pnl"] > 0 for t in tr) / len(tr),
                          "ror": st.mean(t["ror"] for t in tr), **{k: b[k] for k in ("mean", "sd", "worst", "after_tax", "pos_months")},

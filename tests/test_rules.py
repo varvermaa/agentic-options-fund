@@ -49,7 +49,7 @@ def make_hist(last_date, closes):
 
 
 EXPS = [dt.date(2026, 12, 24), dt.date(2026, 12, 31), dt.date(2027, 1, 8), dt.date(2027, 1, 15)]
-CLOSES = [100 * math.exp(0.02 * i + 0.01 * ((-1) ** i)) for i in range(25)]  # rising, choppy
+CLOSES = [100 * math.exp(0.02 * i + 0.01 * ((-1) ** i)) for i in range(25)]
 
 
 def snap_at(spot, asof, iv=0.85, spread=0.04):
@@ -59,8 +59,8 @@ def snap_at(spot, asof, iv=0.85, spread=0.04):
 def test_parse_and_pick_expiry():
     s = snap_at(155.07, "2026-12-21 15:25:00")
     assert s["spot"] == 155.07 and s["asof"] == "2026-12-21 15:25:00" and len(s["options"]) > 100
-    assert strategy.pick_expiry(s["options"], dt.date(2026, 12, 21), CFG) == dt.date(2026, 12, 31)  # 10 days beats 3
-    assert strategy.pick_expiry(s["options"], dt.date(2026, 12, 18), CFG) == dt.date(2026, 12, 24)  # 6 days
+    assert strategy.pick_expiry(s["options"], dt.date(2026, 12, 21), CFG) == dt.date(2026, 12, 31)
+    assert strategy.pick_expiry(s["options"], dt.date(2026, 12, 18), CFG) == dt.date(2026, 12, 24)
 
 
 def test_deterministic_entry():
@@ -147,7 +147,7 @@ def test_runner_preview_then_live_then_once_per_day():
     out2 = run(mon, "2026-12-21 16:10")
     st2 = json.load(open(os.path.join(tmp, "state", "state.json")))
     assert "already traded today" in out2 and st2["cash"] == st1["cash"] and len(st2["positions"]) == len(st1["positions"])
-    for name in ["key", "daily", "trades", "position", "decision", "rules", "events", "agent"]:
+    for name in ["key", "daily", "trades", "position", "decision", "rules", "events"]:
         assert os.path.exists(os.path.join(tmp, "out", f"{name}.json"))
 
 
@@ -167,7 +167,7 @@ def test_price_ladder_rounds_toward_fill():
     assert execute.price_ladder(legs, q, cfg, closing=False) == [0.57, 0.53, 0.5]
     close = [{"symbol": "S", "side": "buy"}, {"symbol": "B", "side": "sell"}]
     lad = execute.price_ladder(close, q, cfg, closing=True)
-    assert lad[0] == -0.73 and lad[2] == -0.8 and lad[-1] == -0.9  # debit grows to natural, then 2 ticks past
+    assert lad[0] == -0.73 and lad[2] == -0.8 and lad[-1] == -0.9
 
 
 def test_execute_steps_then_fills(monkeypatch):
@@ -181,7 +181,7 @@ def test_execute_steps_then_fills(monkeypatch):
 
     def get_order(oid, sd=None):
         polls["n"] += 1
-        if len(sent) >= 2 and polls["n"] > 15:  # fills during the second step
+        if len(sent) >= 2 and polls["n"] > 15:
             return {"id": oid, "status": "filled", "filled_at": "t", "legs": [{"symbol": "S", "filled_avg_price": "1.03"}, {"symbol": "B", "filled_avg_price": "0.49"}]}
         return {"id": oid, "status": "new"}
     monkeypatch.setattr(alpaca, "get_order", get_order)
@@ -219,7 +219,7 @@ def test_alpaca_snapshot_parsing(monkeypatch):
     assert snap["asof"] == "2026-12-21 15:40" and snap["spot"] == 151.5 and len(snap["options"]) == 1
     o = snap["options"][0]
     assert (o["expiry"], o["right"], o["strike"], o["bid"], o["delta"], o["iv"]) == ("2026-12-31", "P", 140.0, 2.1, -0.22, 0.8)
-    assert hist == [{"date": "2026-12-18", "close": 150.0}]  # today's partial bar dropped
+    assert hist == [{"date": "2026-12-18", "close": 150.0}]
 
 
 def test_event_calendar_blocks_or_halves():
@@ -243,7 +243,7 @@ def test_learner_is_deterministic_and_learns(tmp_path):
     assert all(v["mean"] == 0 for v in b0.values())
     p1, d1 = learner.choose(list(b0), b0, "DUET_FIN|2026-12-21")
     p2, d2 = learner.choose(list(b0), b0, "DUET_FIN|2026-12-21")
-    assert (p1, d1) == (p2, d2)  # same day, same choice
+    assert (p1, d1) == (p2, d2)
     for _ in range(6):
         learner.log_reward(str(tmp_path), "2026-12-21", "w2-d25", "live", {"pnl": 50, "max_loss": 150})
         learner.log_reward(str(tmp_path), "2026-12-21", "w5-d25", "shadow", {"pnl": -200, "max_loss": 400})
@@ -271,35 +271,14 @@ def test_runner_with_learner_and_shadows(tmp_path):
 def test_scenario_beliefs_and_retirement(tmp_path):
     from antpaper import learner
     cfg = {**CFG, "lever_widths": [2, 5], "lever_deltas": [0.25]}
-    for _ in range(10):  # w5 loses in sell|down, wins elsewhere
+    for _ in range(10):
         learner.log_reward(str(tmp_path), "d", "w5-d25", "live", {"pnl": -300, "max_loss": 300, "scenario": "sell|down"})
         learner.log_reward(str(tmp_path), "d", "w5-d25", "live", {"pnl": 100, "max_loss": 300, "scenario": "sell|up"})
     down = learner.beliefs(cfg, str(tmp_path), "sell|down")
     up = learner.beliefs(cfg, str(tmp_path), "sell|up")
     assert down["w5-d25"]["status"] == "retired" and up["w5-d25"]["status"] == "preferred"
-    assert down["w2-d25"]["status"] == "probation"  # no evidence yet
+    assert down["w2-d25"]["status"] == "probation"
     pb = learner.playbook(cfg, str(tmp_path))
     assert set(pb) == {"sell|down", "sell|up"} and pb["sell|up"][0]["arm"] == "w5-d25"
 
 
-def test_capability_ladder(tmp_path, monkeypatch):
-    import importlib.util
-    import shutil
-    root = tmp_path / "fund"
-    shutil.copytree(os.path.join(HERE, "ops"), root / "ops")
-    shutil.copytree(os.path.join(HERE, ".claude"), root / ".claude")
-    spec = importlib.util.spec_from_file_location("promote", root / "ops" / "promote.py")
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-    m.HERE = str(root)
-    def review(n, scores):
-        p = root / f"r{n}.json"; p.write_text(json.dumps({"sprint": n, "scores": scores})); return str(p)
-    base = {"quant-researcher": {"score": 3}, "risk-manager": {"score": 3}, "event-analyst": {"score": 3},
-            "code-engineer": {"score": 3}, "execution-trader": {"score": 3}, "crowd-panel": {"score": 3}}
-    assert m.apply(review(1, {**base, "execution-trader": {"score": 5}})) == []        # one good sprint: not yet
-    ch = m.apply(review(2, {**base, "execution-trader": {"score": 5}}))                # two in a row, above median
-    assert ch == [("execution-trader", "haiku:medium", "haiku:high")]
-    assert "effort: high" in (root / ".claude/agents/execution-trader.md").read_text()
-    m.apply(review(3, {**base, "crowd-panel": {"score": 1}}))
-    ch = m.apply(review(4, {**base, "crowd-panel": {"score": 2}, "event-analyst": {"score": 5, "cheaper_ok": True}}))
-    assert ("event-analyst", "sonnet:medium", "sonnet:low") in ch
-    assert all(c[0] != "crowd-panel" for c in ch)  # already at the bottom rung

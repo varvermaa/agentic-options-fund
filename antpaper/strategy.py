@@ -1,30 +1,28 @@
-"""Deterministic entry and exit rules. Same inputs -> same decision, every time.
-
-Rule IDs (R1...) match docs/rules/ (entry.md, exits.md). Every decision returns the list of rules that fired, with numbers,
-so a run can be audited and replayed from the saved raw data.
-"""
+"""Deterministic entry and exit rules R1-R13; every decision lists the rules that fired, with numbers."""
 import datetime as dt
 import math
+from collections.abc import Mapping
+from typing import Any
 
 from . import pricing as px
+from .contract import Option, Quote, Snapshot
 
 
-# ---------- quotes ----------
-def mid(o):
+def mid(o: Quote) -> float | None:
     b, a = o.get("bid") or 0.0, o.get("ask") or 0.0
     if a > 0 and 0 <= b <= a:
         return (a + b) / 2
     return None
 
 
-def liquid(o, cfg):
+def liquid(o: Quote, cfg: dict[str, Any]) -> bool:
     m = mid(o)
     if m is None or (o.get("bid") or 0) < cfg["min_bid"]:
         return False
     return (o["ask"] - o["bid"]) <= max(cfg["max_abs_spread"], cfg["max_rel_spread"] * m)
 
 
-def fill_price(o, side, cfg):
+def fill_price(o: Quote, side: str, cfg: dict[str, Any]) -> float | None:
     """Paper fill: mid, worsened by slippage_frac of the bid-ask spread (R14)."""
     m = mid(o)
     if m is None:
@@ -33,25 +31,24 @@ def fill_price(o, side, cfg):
     return round(max(0.0, m + s if side == "buy" else m - s), 4)
 
 
-def year_frac(expiry, today):
+def year_frac(expiry: dt.date, today: dt.date) -> float:
     return max((expiry - today).days, 0) / 365.0
 
 
-def leg_iv(o, spot, T, r):
+def leg_iv(o: Option, spot: float, T: float, r: float) -> float | None:
     if o.get("iv"):
         return o["iv"]
     return px.implied_vol(mid(o), spot, o["strike"], T, r, o["right"])
 
 
-def leg_delta(o, spot, T, r):
+def leg_delta(o: Option, spot: float, T: float, r: float) -> float:
     d = o.get("delta")
     if d is not None and d != 0:
         return d
     return px.bs_delta(spot, o["strike"], T, r, leg_iv(o, spot, T, r), o["right"])
 
 
-# ---------- market state ----------
-def pick_expiry(options, today, cfg):
+def pick_expiry(options: list[Option], today: dt.date, cfg: dict[str, Any]) -> dt.date | None:
     exps = sorted({dt.date.fromisoformat(o["expiry"]) for o in options})
     cands = [e for e in exps if cfg["min_dte"] <= (e - today).days <= cfg["max_dte"]]
     if not cands:
@@ -59,7 +56,7 @@ def pick_expiry(options, today, cfg):
     return min(cands, key=lambda e: (abs((e - today).days - cfg["target_dte"]), e))
 
 
-def realized_vol(closes, n):
+def realized_vol(closes: list[float], n: int) -> float | None:
     if len(closes) < n + 1:
         return None
     rets = [math.log(closes[i] / closes[i - 1]) for i in range(len(closes) - n, len(closes))]
@@ -67,22 +64,22 @@ def realized_vol(closes, n):
     return math.sqrt(sum((x - mu) ** 2 for x in rets) / (n - 1) * 252)
 
 
-def atm_iv(opts, spot):
+def atm_iv(opts: list[Option], spot: float) -> float | None:
     strikes = sorted({o["strike"] for o in opts})
     if not strikes:
         return None
     k = min(strikes, key=lambda s: (abs(s - spot), s))
-    ivs = [o["iv"] for o in opts if o["strike"] == k and o.get("iv")]
+    ivs = [iv for o in opts if o["strike"] == k and (iv := o.get("iv"))]
     return sum(ivs) / len(ivs) if ivs else None
 
 
-def closes_with_spot(history, snap_date, spot):
+def closes_with_spot(history: list[dict[str, Any]], snap_date: dt.date, spot: float) -> list[float]:
     closes = [r["close"] for r in history if r["date"] < snap_date.isoformat()]
     return closes + [spot]
 
 
-# ---------- structures ----------
-def _credit_spread(side_opts, spot, T, cfg, right, target_delta):
+def _credit_spread(side_opts: list[Option], spot: float, T: float, cfg: dict[str, Any], right: str,
+                   target_delta: float) -> tuple[dict[str, Any] | None, str | None]:
     r = cfg["risk_free_rate"]
     otm = [o for o in side_opts if (o["strike"] < spot if right == "P" else o["strike"] > spot) and liquid(o, cfg)]
     if not otm:
@@ -99,17 +96,21 @@ def _credit_spread(side_opts, spot, T, cfg, right, target_delta):
     width = abs(short["strike"] - long["strike"])
     if width > cfg["max_width"] + 1e-9:
         return None, f"nearest liquid wing is ${width:.2f} wide (max ${cfg['max_width']:.2f})"
-    credit = fill_price(short, "sell", cfg) - fill_price(long, "buy", cfg)
+    sold, bought = fill_price(short, "sell", cfg), fill_price(long, "buy", cfg)
+    assert sold is not None and bought is not None
+    credit = sold - bought
     return {"short": short, "long": long, "width": width, "credit": round(credit, 4)}, None
 
 
-def _leg(o, side, spot, T, r):
+def _leg(o: Option, side: str, spot: float, T: float, r: float) -> dict[str, Any]:
+    middle = mid(o)
+    assert middle is not None
     return {"symbol": o["symbol"], "right": o["right"], "strike": o["strike"], "side": side,
-            "bid": o["bid"], "ask": o["ask"], "mid": round(mid(o), 4),
+            "bid": o["bid"], "ask": o["ask"], "mid": round(middle, 4),
             "delta": round(leg_delta(o, spot, T, r), 4), "iv": round(leg_iv(o, spot, T, r) or 0, 4)}
 
 
-def _size(max_loss_per_contract, collateral_per_contract, equity, cash, risk_frac):
+def _size(max_loss_per_contract: float, collateral_per_contract: float, equity: float, cash: float, risk_frac: float) -> int:
     if max_loss_per_contract <= 0:
         return 0
     n = int(math.floor(risk_frac * equity / max_loss_per_contract))
@@ -118,12 +119,11 @@ def _size(max_loss_per_contract, collateral_per_contract, equity, cash, risk_fra
     return n
 
 
-# ---------- entry ----------
-def decide_entry(snap, history, account, today, cfg):
+def decide_entry(snap: Snapshot, history: list[dict[str, Any]], account: dict[str, Any], today: dt.date, cfg: dict[str, Any]) -> dict[str, Any]:
     """Returns a decision dict: action 'open' or 'none', with legs, size and the rules that fired."""
     r = cfg["risk_free_rate"]
-    reasons = []
-    out = {"action": "none", "reasons": reasons, "metrics": {}}
+    reasons: list[list[str]] = []
+    out: dict[str, Any] = {"action": "none", "reasons": reasons, "metrics": {}}
     spot = snap["spot"]
     equity, cash = account["equity"], account["cash"]
 
@@ -144,13 +144,12 @@ def decide_entry(snap, history, account, today, cfg):
     if any(expiry >= dt.date.fromisoformat(b) >= today for b in cfg["blackout_dates"]):
         reasons.append(["R2", "A blackout date (earnings or known event) falls before expiry. No trade."])
         return out
-    # R2b event calendar: an event inside the trade's life blocks it (earnings) or halves its size (macro)
-    inside = [e for e in cfg.get("events", []) if today <= dt.date.fromisoformat(e["date"]) <= expiry]
-    if any(e["effect"] == "block" for e in inside):
-        e = next(e for e in inside if e["effect"] == "block")
+    events_inside_trade_life = [e for e in cfg.get("events", []) if today <= dt.date.fromisoformat(e["date"]) <= expiry]
+    if any(e["effect"] == "block" for e in events_inside_trade_life):
+        e = next(e for e in events_inside_trade_life if e["effect"] == "block")
         reasons.append(["R2", f"{e['kind']} on {e['date']} falls before expiry: a gap risk the spread can't price. No trade."])
         return out
-    event_halves = [e for e in inside if e["effect"] == "half"]
+    event_halves = [e for e in events_inside_trade_life if e["effect"] == "half"]
     exp_opts = [o for o in snap["options"] if o["expiry"] == expiry.isoformat()]
 
     closes = closes_with_spot(history, today, spot)
@@ -176,6 +175,7 @@ def decide_entry(snap, history, account, today, cfg):
                           + (" at half size." if regime == "neutral" else ".")])
 
     n = cfg["trend_window"]
+    tr: float | None
     if len(closes) >= n:
         sma = sum(closes[-n:]) / n
         tr = spot / sma - 1
@@ -201,12 +201,14 @@ def decide_entry(snap, history, account, today, cfg):
             structure, parts = "iron_condor", [("P",), ("C",)]
         reasons.append(["R5", f"{regime.capitalize()} premium with a {trend} trend -> {structure.replace('_', ' ')}."])
         floor = cfg["condor_min_credit_frac"] if structure == "iron_condor" else cfg["min_credit_frac"]
-        chosen, tried = None, []
+        chosen: tuple[float, list[dict[str, Any]], float, float, str] | None = None
+        tried: list[str] = []
         for target in cfg["short_delta_ladder"]:
-            spreads, err = [], None
+            spreads: list[dict[str, Any]] = []
+            err: str | None = None
             for (right,) in parts:
                 sp, err = _credit_spread(puts if right == "P" else calls, spot, T, cfg, right, target)
-                if err:
+                if sp is None:
                     break
                 spreads.append(sp)
             if err:
@@ -245,7 +247,7 @@ def decide_entry(snap, history, account, today, cfg):
                 - px.prob_above(spot, c["short"]["strike"] + credit, T, r, leg_iv(c["short"], spot, T, r))
         entry = credit
         max_profit = credit * 100 - 2 * n_legs * comm
-    else:  # buy premium
+    else:
         if trend == "flat":
             reasons.append(["R5", "Cheap premium but no trend: a debit spread needs a direction. No trade."])
             return out
@@ -258,13 +260,15 @@ def decide_entry(snap, history, account, today, cfg):
             return out
         long = min(side_opts, key=lambda o: (abs(abs(leg_delta(o, spot, T, r)) - cfg["debit_long_delta"]), o["strike"]))
         tgt = long["strike"] + (cfg["debit_width"] if right == "C" else -cfg["debit_width"])
-        shorts = [o for o in side_opts if (o["strike"] >= tgt - 1e-9 if right == "C" else o["strike"] <= tgt + 1e-9)]
-        if not shorts:
+        wings = [o for o in side_opts if (o["strike"] >= tgt - 1e-9 if right == "C" else o["strike"] <= tgt + 1e-9)]
+        if not wings:
             reasons.append(["R6", f"No liquid short leg ${cfg['debit_width']:g} away. No trade."])
             return out
-        short = min(shorts, key=lambda o: abs(o["strike"] - tgt))
+        short = min(wings, key=lambda o: abs(o["strike"] - tgt))
         width = abs(short["strike"] - long["strike"])
-        debit = fill_price(long, "buy", cfg) - fill_price(short, "sell", cfg)
+        bought, sold = fill_price(long, "buy", cfg), fill_price(short, "sell", cfg)
+        assert bought is not None and sold is not None
+        debit = bought - sold
         legs = [_leg(long, "buy", spot, T, r), _leg(short, "sell", spot, T, r)]
         reasons.append(["R6", f"Buy {long['strike']:g}{right} / sell {short['strike']:g}{right}, ${width:g} wide."])
         if debit <= 0 or debit > cfg["max_debit_frac"] * width:
@@ -273,8 +277,8 @@ def decide_entry(snap, history, account, today, cfg):
         reasons.append(["R7", f"Debit after slippage ${debit:.2f} = {debit / width:.0%} of width (cap {cfg['max_debit_frac']:.0%})."])
         max_loss = debit * 100 + 4 * comm
         collateral = debit * 100 + 2 * comm
-        be = long["strike"] + debit if right == "C" else long["strike"] - debit
-        p_above = px.prob_above(spot, be, T, r, leg_iv(long, spot, T, r))
+        breakeven = long["strike"] + debit if right == "C" else long["strike"] - debit
+        p_above = px.prob_above(spot, breakeven, T, r, leg_iv(long, spot, T, r))
         pop = p_above if right == "C" else 1 - p_above
         entry = -debit
         max_profit = (width - debit) * 100 - 4 * comm
@@ -284,9 +288,9 @@ def decide_entry(snap, history, account, today, cfg):
         reasons.append(["R8", f"Max loss ${max_loss:,.2f} per contract is more than {risk_frac:.0%} of equity (${risk_frac * equity:,.2f}). No trade."])
         return out
     reasons.append(["R8", f"{contracts} contract(s): max loss ${max_loss * contracts:,.2f} = {max_loss * contracts / equity:.0%} of equity (limit {risk_frac:.0%})."])
-    shorts = [l for l in legs if l["side"] == "sell"]
-    if entry > 0:  # credit: breakeven = short strike -/+ credit
-        be = [round(l["strike"] - entry, 2) if l["right"] == "P" else round(l["strike"] + entry, 2) for l in shorts]
+    short_legs = [l for l in legs if l["side"] == "sell"]
+    if entry > 0:
+        be = [round(l["strike"] - entry, 2) if l["right"] == "P" else round(l["strike"] + entry, 2) for l in short_legs]
     else:
         lng = next(l for l in legs if l["side"] == "buy")
         be = [round(lng["strike"] - entry, 2) if lng["right"] == "C" else round(lng["strike"] + entry, 2)]
@@ -298,9 +302,8 @@ def decide_entry(snap, history, account, today, cfg):
     return out
 
 
-# ---------- exit ----------
-def close_value(pos, quotes, spot, cfg):
-    """Per-share cash to close (positive = we pay). Falls back to intrinsic for a missing quote."""
+def close_value(pos: dict[str, Any], quotes: Mapping[str, Quote], spot: float, cfg: dict[str, Any]) -> tuple[float, bool]:
+    """Per-share cash to close (positive = we pay); True if a missing quote was replaced by intrinsic."""
     total, approx = 0.0, False
     for leg in pos["legs"]:
         q = quotes.get(leg["symbol"])
@@ -312,7 +315,7 @@ def close_value(pos, quotes, spot, cfg):
     return total, approx
 
 
-def decide_exit(pos, snap, today, cfg):
+def decide_exit(pos: dict[str, Any], snap: Snapshot, today: dt.date, cfg: dict[str, Any]) -> tuple[bool, list[str], dict[str, Any]]:
     quotes = {o["symbol"]: o for o in snap["options"]}
     spot = snap["spot"]
     expiry = dt.date.fromisoformat(pos["expiry"])
@@ -322,12 +325,13 @@ def decide_exit(pos, snap, today, cfg):
     info = {"close_cost_per_share": round(cost, 4), "approx": approx, "dte": dte}
     if dte <= 0:
         return True, ["R9", "Expiry day: close at today's quotes instead of holding into the close."], info
-    if entry > 0:  # credit trade: profit if cost to close < credit
+    is_credit_trade = entry > 0
+    if is_credit_trade:
         if cost >= entry * cfg["stop_loss_mult"]:
             return True, ["R10", f"Stop: costs ${cost:.2f} to close vs ${entry:.2f} credit (limit {cfg['stop_loss_mult']:.1f}x)."], info
         if cost <= entry * (1 - cfg["take_profit_frac"]):
             return True, ["R11", f"Take profit: ${cost:.2f} to close keeps {1 - cost / entry:.0%} of the ${entry:.2f} credit."], info
-    else:  # debit trade: value = -cost
+    else:
         debit, value = -entry, -cost
         if value <= debit * (1 - cfg["debit_stop"]):
             return True, ["R10", f"Stop: worth ${value:.2f} vs ${debit:.2f} paid."], info

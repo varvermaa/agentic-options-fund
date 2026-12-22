@@ -1,62 +1,47 @@
 #!/usr/bin/env python3
-"""DUET_FIN capability ladder: apply the sprint review's scores to each seat's model and reasoning effort.
+"""Move seats up or down the model ladder from a sprint review: `python3 ops/promote.py <review.json> [--dry-run]`."""
 
-Not a reward for the model (models have no motives): an allocation rule. A seat that delivered more
-value than its peers gets more capability where it may pay off; a seat whose work a cheaper setting
-handles well moves down. Deterministic:
-- score each seat 1-5 at sprint review (portfolio manager, evidence in the seat's ledger);
-- promote one rung: score >= 4 AND above the median of this sprint's scores AND (2 sprints in a row >= 4
-  or the seat's top task was blocked by depth, noted as "blocked_by_depth");
-- demote one rung: score <= 2 two sprints in a row, or score >= 4 with "cheaper_ok" (the work was easy);
-- never above opus:max (Fable only with the owner's approval), never below haiku:low.
-Writes the new level into .claude/agents/<seat>.md frontmatter (model, effort) and ops/scorecard.json.
-  python3 ops/promote.py sprints/sprint-01-review.json
-"""
 import json
-import os
-import re
 import statistics
 import sys
+from pathlib import Path
+from typing import Any
 
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from ops import brief
+
+GOOD_SCORE, POOR_SCORE = 4, 2
 
 
-def apply(review_path, dry=False):
-    sc_path = os.path.join(HERE, "ops", "scorecard.json")
-    sc = json.load(open(sc_path))
-    review = json.load(open(review_path))
-    ladder = sc["ladder"]
-    med = statistics.median(r["score"] for r in review["scores"].values())
+def rungs_to_move(score: dict[str, Any], previous_score: int | None, median: float) -> int:
+    is_good = score["score"] >= GOOD_SCORE
+    if is_good and score.get("cheaper_ok"):
+        return -1
+    was_good = previous_score is not None and previous_score >= GOOD_SCORE
+    if is_good and score["score"] > median and (was_good or score.get("blocked_by_depth")):
+        return 1
+    return -1 if score["score"] <= POOR_SCORE and previous_score is not None and previous_score <= POOR_SCORE else 0
+
+
+def apply(review_path: str, dry: bool = False) -> list[tuple[str, str, str]]:
+    scorecard_path = ROOT / "ops" / "scorecard.json"
+    scorecard, review = json.loads(scorecard_path.read_text()), json.loads(Path(review_path).read_text())
+    ladder, median = scorecard["ladder"], statistics.median(r["score"] for r in review["scores"].values())
     changes = []
-    for seat, r in review["scores"].items():
-        s = sc["seats"][seat]
-        s["sprints"].append({"sprint": review["sprint"], **r})
-        i = ladder.index(s["level"])
-        prev = s["sprints"][-2]["score"] if len(s["sprints"]) >= 2 else None
-        new = i
-        if r["score"] >= 4 and r.get("cheaper_ok"):
-            new = max(0, i - 1)
-        elif r["score"] >= 4 and r["score"] > med and ((prev or 0) >= 4 or r.get("blocked_by_depth")):
-            new = min(len(ladder) - 1, i + 1)
-        elif r["score"] <= 2 and prev is not None and prev <= 2:
-            new = max(0, i - 1)
-        if new != i:
-            changes.append((seat, s["level"], ladder[new]))
-            s["level"] = ladder[new]
+    for name, score in review["scores"].items():
+        seat = scorecard["seats"][name]
+        previous = seat["sprints"][-1]["score"] if seat["sprints"] else None
+        seat["sprints"].append({"sprint": review["sprint"], **score})
+        rung = ladder.index(seat["level"])
+        level = ladder[min(len(ladder) - 1, max(0, rung + rungs_to_move(score, previous, median)))]
+        if level != seat["level"]:
+            changes.append((name, seat["level"], level))
+            seat["level"] = level
     if not dry:
-        json.dump(sc, open(sc_path, "w"), indent=2)
-        for seat, s in sc["seats"].items():
-            p = os.path.join(HERE, ".claude", "agents", f"{seat}.md")
-            model, effort = s["level"].split(":")
-            t = open(p).read()
-            t = re.sub(r"^model: .*$", f"model: {model}", t, count=1, flags=re.M)
-            t = re.sub(r"^effort: .*\n", "", t, count=1, flags=re.M)
-            t = t.replace(f"model: {model}\n", f"model: {model}\neffort: {effort}\n", 1)
-            open(p, "w").write(t)
-    for c in changes:
-        print(f"{c[0]}: {c[1]} -> {c[2]}")
-    if not changes:
-        print("no level changes")
+        scorecard_path.write_text(json.dumps(scorecard, indent=2))
+        brief.write_agent_files()
+    print("\n".join(f"{name}: {old} -> {new}" for name, old, new in changes) or "no level changes")
     return changes
 
 

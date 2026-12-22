@@ -1,0 +1,31 @@
+{
+ "sprint": 1,
+ "review": "2026-12-24",
+ "open": [
+  {
+   "seat": "quant-researcher",
+   "task": "30-45 day spread backtest against weekly spreads and SPY buy-and-hold",
+   "done_when": "written verdict with sample size, after costs and tax"
+  },
+  {
+   "seat": "quant-researcher",
+   "task": "Check why NVDA and AMD show 30-day realized volatility above 100%",
+   "done_when": "cause traced to a price series or confirmed"
+  },
+  {
+   "seat": "risk-manager",
+   "task": "Stress the book: SPY -5% and -10% in a day, ANT -20%",
+   "done_when": "a script prints the loss for each case on the live book"
+  },
+  {
+   "seat": "event-analyst",
+   "task": "Confirm earnings dates for the desk universe",
+   "done_when": "events.json has a confirmed date or a recorded unknown for each company"
+  },
+  {
+   "seat": "data-analyst",
+   "task": "S&P 500 line in the fund report and sheet",
+   "done_when": "both benchmarks appear in the debrief"
+  }
+ ]
+}

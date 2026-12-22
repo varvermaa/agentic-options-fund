@@ -10,23 +10,28 @@ import os
 import re
 import subprocess
 import sys
+from typing import Any
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
 from antpaper import alpaca, events, vrp
+from antpaper.contract import OpenRisk
 
-FUND_MAX_LOSS, RESERVE = 15000, 25000     # docs/fund/sleeves.md
+FUND_MAX_LOSS, RESERVE = 15000, 25000
 SECRET = re.compile(r"(?i)secret[\w\"' -]*[:=]\s*[\"']?[A-Za-z0-9/+]{38,}")
 
 
-def run(positions, risk_rows, equity, cfg, today):
-    """Returns [(ok, text)] for every check. Reads only."""
-    out = []
+def probe_live_host_without_network_or_logging() -> tuple[bool, str]:
     try:
-        alpaca._request("GET", "https://api.alpaca.markets/v2/account", None, None, None, 5, 0, [0])   # refused before any network use; not logged
-        out.append((False, "paper only: a live host was accepted"))
+        alpaca._request("GET", "https://api.alpaca.markets/v2/account", None, None, None, 5, 0, [0])
+        return False, "paper only: a live host was accepted"
     except Exception as e:
-        out.append(("refus" in str(e).lower() or "only" in str(e).lower(), f"paper only: live host blocked ({str(e)[:60]})"))
+        return "refus" in str(e).lower() or "only" in str(e).lower(), f"paper only: live host blocked ({str(e)[:60]})"
+
+
+def run(positions: list[dict[str, Any]], risk_rows: list[OpenRisk], equity: float, cfg: dict[str, Any], today: dt.date) -> list[tuple[bool, str]]:
+    """(ok, text) for every check; reads only."""
+    out = [probe_live_host_without_network_or_logging()]
     spreads, alarms = vrp.spreads_from_positions(positions, cfg)
     out.append((not alarms, "defined risk: " + ("; ".join(alarms) or f"{len(spreads)} spread(s), every short leg covered")))
     risk = sum(r["max_loss"] for r in risk_rows)
@@ -36,8 +41,9 @@ def run(positions, risk_rows, equity, cfg, today):
     cal = events.load()
     found = [(s["ticker"], events.check(s["ticker"], s["expiry"], today, cal)) for s in spreads]
     hit = [f"{t} {v}" for t, (veto, _) in found for v in veto]
-    unknown = [u for _, (_, unk) in found for u in unk]     # reported, not a FAIL: a trade already open cannot be vetoed
-    out.append((not hit, "; ".join(hit) if hit else "no known company event inside an open trade" + (f" (unknown: {'; '.join(unknown)})" if unknown else "")))
+    unknown_but_not_a_fail_because_already_open = [u for _, (_, unk) in found for u in unk]
+    note = f" (unknown: {'; '.join(unknown_but_not_a_fail_because_already_open)})" if unknown_but_not_a_fail_because_already_open else ""
+    out.append((not hit, "; ".join(hit) if hit else "no known company event inside an open trade" + note))
     for p in ("state/state.json", "state/SPY/state.json"):
         try:
             b = json.load(open(os.path.join(HERE, p))).get("broker_check") or {}
@@ -50,13 +56,13 @@ def run(positions, risk_rows, equity, cfg, today):
     return out
 
 
-def secrets():
+def secrets() -> tuple[bool, str]:
     files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=HERE, capture_output=True, text=True).stdout.split("\n")
     bad = [f for f in files if f and os.path.isfile(os.path.join(HERE, f)) and SECRET.search(open(os.path.join(HERE, f), errors="ignore").read())]
     return not bad, "no secret key in any file that can be committed" if not bad else f"possible secret in {bad}"
 
 
-def fills():
+def fills() -> dict[str, Any]:
     rows = alpaca.request("GET", alpaca.TRADE + "/v2/orders", {"status": "all", "limit": 500, "nested": "true"})
     done = [o for o in rows if o["status"] in ("filled", "expired", "canceled", "rejected")]
     got = [o for o in done if o["status"] == "filled"]

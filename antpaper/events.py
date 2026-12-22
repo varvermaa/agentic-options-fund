@@ -4,25 +4,26 @@
   python3 antpaper/events.py check <TICKER> <EXPIRY>
   python3 antpaper/events.py earnings <TICKER> <DATE> confirmed|estimated <source>
   python3 antpaper/events.py event <TICKER|MACRO> <DATE> <kind> <source>     # company event = veto, MACRO = no clustering
-The event-analyst looks dates up and records them here; this code decides what they mean.
 """
 import datetime as dt
 import json
 import os
 import sys
+from typing import Any
 
 PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "events.json")
 
 
-def load(path=PATH):
+def load(path: str = PATH) -> dict[str, Any]:
     with open(path) as f:
         return json.load(f)
 
 
-def check(ticker, expiry, today, cal, open_spreads=0):
-    """Returns (vetoes, unknown). Company event before expiry: veto. Macro date within macro_days: veto a second
-    open spread. An earnings date that is missing, stale or only estimated to fall after expiry is unknown."""
-    exp, veto, unknown = dt.date.fromisoformat(expiry), [], []
+def check(ticker: str, expiry: str, today: dt.date, cal: dict[str, Any], open_spreads: int = 0) -> tuple[list[str], list[str]]:
+    """Returns (vetoes, unknowns)."""
+    exp = dt.date.fromisoformat(expiry)
+    veto: list[str] = []
+    unknown: list[str] = []
     for e in cal["events"]:
         d = dt.date.fromisoformat(e["date"])
         if e["ticker"] == ticker and today <= d <= exp:

@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Client dashboard data: fund history, summary, sleeves and every trade, as {rows, meta} JSON files.
-
-Reads the Alpaca paper account (daily equity history, positions) and each sleeve's saved book; writes
-out/dashboard/{fund_daily,fund_summary,sleeves,trades}.json for upload to the DUET_FIN client dashboard.
+"""Builds the client dashboard's fund, sleeve and trade datasets as {rows, meta} JSON files.
   python3 ops/dashboard_data.py
 """
 import datetime as dt
@@ -10,6 +7,7 @@ import glob
 import json
 import os
 import sys
+from typing import Any
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,7 +21,7 @@ RESERVE = ("SGOV", 25000.0)
 OUT = os.path.join(HERE, "out", "dashboard")
 
 
-def load(rel, default=None):
+def load(rel: str, default: Any = None) -> Any:
     try:
         with open(os.path.join(HERE, rel)) as f:
             return json.load(f)
@@ -31,28 +29,29 @@ def load(rel, default=None):
         return default
 
 
-def tbill_pct(day):
+def tbill_pct(day: dt.date) -> float:
     return TBILL_RATE * max(0, (day - START_DATE).days) / 365 * 100
 
 
-def legs_text(p):
+def legs_text(p: dict[str, Any]) -> str:
     return " / ".join(f"{'-' if l['side'] == 'sell' else '+'}{l['strike']:g}{l['right']}" for l in p["legs"])
 
 
-def build(account, history, positions, today):
+def build(account: dict[str, Any], history: dict[str, Any], positions: list[dict[str, Any]], today: dt.date) -> dict[str, list[Any]]:
     books = {name: (load(path, {}) or {}) for name, path, _ in SLEEVES}
-    by_day = {}
-    for ts, eq in zip(history.get("timestamp") or [], history.get("equity") or []):
+    by_day: dict[dt.date, float] = {}
+    for ts, eq in zip(history.get("timestamp") or [], history.get("equity") or [], strict=False):
         d = dt.datetime.fromtimestamp(ts, ET).date()
         if eq and d >= START_DATE - dt.timedelta(days=3):
             by_day[d] = float(eq)
     eq_now = float(account.get("equity") or 0)
     if eq_now and today.weekday() < 5:
         by_day[today] = eq_now
-    daily, prev, peak, max_dd = [], START_EQUITY, START_EQUITY, 0.0
-    pre = [d for d in by_day if d < START_DATE]
+    daily: list[dict[str, Any]] = []
+    prev, peak, max_dd = START_EQUITY, START_EQUITY, 0.0
+    baseline_days_before_start = [d for d in by_day if d < START_DATE]
     for d in sorted(by_day):
-        if d < START_DATE and d != max(pre):   # keep one baseline day before the start
+        if d < START_DATE and d != max(baseline_days_before_start):
             continue
         eq = by_day[d]
         peak = max(peak, eq)
@@ -67,7 +66,8 @@ def build(account, history, positions, today):
         daily.append(row)
         prev = eq
 
-    trades, closed_all = [], []
+    trades: list[dict[str, Any]] = []
+    closed_all: list[dict[str, Any]] = []
     for name, _, _ in SLEEVES:
         b = books[name]
         for p in b.get("closed") or []:
@@ -90,8 +90,8 @@ def build(account, history, positions, today):
     trades.sort(key=lambda t: (t["opened"], t["id"]), reverse=True)
 
     pos = {p["symbol"]: p for p in positions}
-    sleeves = []
-    for name, path, cap in SLEEVES:
+    sleeves: list[dict[str, Any]] = []
+    for name, _, cap in SLEEVES:
         b = books[name]
         last = (b.get("daily") or [None])[-1]
         eq = last["equity"] if last else b.get("cash", cap)
@@ -137,11 +137,11 @@ def build(account, history, positions, today):
     return {"fund_daily": daily, "fund_summary": summary, "sleeves": sleeves, "trades": trades}
 
 
-def test_rows():
+def test_rows() -> list[dict[str, Any]]:
     """Client-requested TEST orders (ops/test_trade.py), kept apart from the sleeves."""
     sys.path.insert(0, os.path.join(HERE, "ops"))
     from ops import test_trade
-    rows = []
+    rows: list[dict[str, Any]] = []
     for r in test_trade.status():
         legs = " / ".join(f"{'-' if l['side'] == 'sell' else '+'}{l['symbol']}" for l in r["legs"])
         rows.append({"id": r["client_order_id"], "placed": r["time"][:10], "legs": legs, "contracts": r["qty"],
@@ -150,15 +150,15 @@ def test_rows():
     return rows
 
 
-def main():
+def main() -> None:
     today = dt.datetime.now(ET).date()
     account = alpaca.account()
     history = alpaca.request("GET", alpaca.TRADE + "/v2/account/portfolio/history", {"period": "1A", "timeframe": "1D"})
     data = build(account, history, alpaca.positions(), today)
     data["test_trades"] = test_rows()
-    team = []
-    for f in sorted(glob.glob(os.path.join(HERE, "meetings", "*.json")))[-10:]:
-        m = json.load(open(f))
+    team: list[dict[str, Any]] = []
+    for meeting_path in sorted(glob.glob(os.path.join(HERE, "meetings", "*.json")))[-10:]:
+        m = json.load(open(meeting_path))
         team += [{"key": f"{m['date']}-{i:02d}", "meeting": m.get("title", ""), **r} for i, r in enumerate(m["rows"])]
     data["team_log"] = list(reversed(team))[:60]
     src = open(os.path.abspath(__file__)).read()

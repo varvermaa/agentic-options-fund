@@ -1,14 +1,4 @@
-"""Chain parsing (Cboe-format files, OCC symbols) and history helpers; live quotes come from antpaper/alpaca.py.
-
-Original source: Cboe delayed quotes (free, no key, ~15 minutes delayed).
-
-Chain:   https://cdn-api.cboe.com/api/global/delayed_quotes/options/<SYM>.json
-History: https://cdn-api.cboe.com/api/global/delayed_quotes/charts/historical/<SYM>.json
-Every raw answer is saved under state/raw/ so each decision can be re-run exactly.
-
-Note (2026-12-20): Cboe blocks cloud machines with a Cloudflare bot wall (docs/lessons.md, L06). Live
-runs use the paper broker's API instead; this parser still reads Cboe chain files given with --chain.
-"""
+"""Cboe-format chain parsing (Cboe bot-blocks cloud machines) and history; live quotes come from alpaca.py."""
 import datetime as dt
 import gzip
 import json
@@ -16,19 +6,21 @@ import os
 import re
 import ssl
 import urllib.request
+from typing import Any
 
 CHAIN_URL = "https://cdn-api.cboe.com/api/global/delayed_quotes/options/{sym}.json"
 HIST_URL = "https://cdn-api.cboe.com/api/global/delayed_quotes/charts/historical/{sym}.json"
 OCC = re.compile(r"^([A-Z]+)(\d{6})([CP])(\d{8})$")
+LARGEST_IV_QUOTED_AS_FRACTION = 3
 
 
-def http_json(url, timeout=40):
+def http_json(url: str, timeout: float = 40) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (research script)", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
-def save_raw(obj, state_dir, kind, stamp):
+def save_raw(obj: object, state_dir: str, kind: str, stamp: str) -> str:
     d = os.path.join(state_dir, "raw")
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, f"{stamp}_{kind}.json.gz")
@@ -37,13 +29,13 @@ def save_raw(obj, state_dir, kind, stamp):
     return path
 
 
-def load_raw(path):
+def load_raw(path: str) -> Any:
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt") as f:
         return json.load(f)
 
 
-def _num(v):
+def _num(v: Any) -> float | None:
     try:
         if v is None or v == "":
             return None
@@ -52,7 +44,7 @@ def _num(v):
         return None
 
 
-def _parse_ts(ts):
+def _parse_ts(ts: object) -> dt.datetime | None:
     """Cboe timestamps are US Eastern wall-clock time, e.g. '2026-12-18 16:15:03'."""
     if not ts:
         return None
@@ -65,7 +57,7 @@ def _parse_ts(ts):
     return None
 
 
-def parse_chain(raw, symbol):
+def parse_chain(raw: Any, symbol: str) -> Any:
     d = raw.get("data", raw) if isinstance(raw, dict) else {}
     asof = _parse_ts(raw.get("timestamp") or d.get("timestamp") or d.get("last_trade_time"))
     spot = _num(d.get("current_price")) or _num(d.get("close")) or _num(d.get("prev_day_close"))
@@ -75,10 +67,11 @@ def parse_chain(raw, symbol):
         if not m:
             continue
         root, ymd, right, k = m.groups()
-        if root != symbol:
-            continue  # skip adjusted or non-standard roots
+        is_adjusted_or_nonstandard_root = root != symbol
+        if is_adjusted_or_nonstandard_root:
+            continue
         iv = _num(o.get("iv"))
-        if iv is not None and iv > 3:  # guard against percent units
+        if iv is not None and iv > LARGEST_IV_QUOTED_AS_FRACTION:
             iv = iv / 100.0
         options.append({
             "symbol": f"{root}{ymd}{right}{k}",
@@ -106,9 +99,9 @@ def parse_chain(raw, symbol):
     }
 
 
-def parse_history(raw):
+def parse_history(raw: Any) -> list[dict[str, Any]]:
     rows = raw.get("data", raw) if isinstance(raw, dict) else raw
-    out = []
+    out: list[dict[str, Any]] = []
     for r in rows or []:
         day = str(r.get("date", ""))[:10]
         c = _num(r.get("close"))
@@ -118,15 +111,15 @@ def parse_history(raw):
     return out
 
 
-def fetch(symbol, state_dir, stamp):
-    """Returns (snapshot, history, raw_paths). History may be [] if that endpoint fails."""
+def fetch(symbol: str, state_dir: str, stamp: str) -> tuple[Any, list[dict[str, Any]], list[str]]:
+    """Returns (snapshot, history, raw_paths). History is optional: [] if that endpoint fails."""
     raw_chain = http_json(CHAIN_URL.format(sym=symbol))
     paths = [save_raw(raw_chain, state_dir, "chain", stamp)]
     try:
         raw_hist = http_json(HIST_URL.format(sym=symbol))
         paths.append(save_raw(raw_hist, state_dir, "history", stamp))
         hist = parse_history(raw_hist)
-    except Exception as e:  # history is optional; the rules fall back (see docs/rules/entry.md, R3)
+    except Exception as e:
         hist = []
         paths.append(f"history unavailable: {e}")
     return parse_chain(raw_chain, symbol), hist, paths

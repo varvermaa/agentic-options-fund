@@ -1,19 +1,20 @@
-"""Paper ledger for a sleeve's book: fills, cash, marks and settlement. No real-money orders, ever.
+"""Paper ledger of a sleeve's book, never real money: Alpaca leg fills when given, else the model fill (R14)."""
+import datetime as dt
+from typing import Any
 
-With the Alpaca paper account connected, `fills` carries Alpaca's actual leg prices; offline
-(tests, replays) the model fill is used: mid worsened by slippage_frac of the spread (R14).
-"""
 from . import pricing as px
+from .contract import Snapshot
 from .strategy import fill_price, mid
 
 
-def new_state(cfg, now_iso):
+def new_state(cfg: dict[str, Any], now_iso: str) -> dict[str, Any]:
     return {"rules_version": cfg["rules_version"], "created": now_iso, "starting_cash": cfg["starting_cash"],
             "cash": cfg["starting_cash"], "inception": None, "positions": [], "closed": [], "daily": [],
             "events": [], "last_trade_date": None, "last_asof": None, "seq": 0}
 
 
-def open_position(state, decision, snap, today, cfg, reasons, fills=None, execution=None):
+def open_position(state: dict[str, Any], decision: dict[str, Any], snap: Snapshot, today: dt.date, cfg: dict[str, Any],
+                  reasons: list[list[str]], fills: dict[str, float] | None = None, execution: dict[str, Any] | None = None) -> dict[str, Any]:
     quotes = {o["symbol"]: o for o in snap["options"]}
     n, comm = decision["contracts"], cfg["commission_per_contract"]
     legs, net = [], 0.0
@@ -21,6 +22,7 @@ def open_position(state, decision, snap, today, cfg, reasons, fills=None, execut
         q = quotes[l["symbol"]]
         p = fills[l["symbol"]] if fills else fill_price(q, l["side"], cfg)
         legs.append({**l, "fill": p, "model_fill": fill_price(q, l["side"], cfg), "bid": q["bid"], "ask": q["ask"]})
+        assert p is not None
         net += p if l["side"] == "sell" else -p
     commission = len(legs) * n * comm
     state["cash"] = round(state["cash"] + net * 100 * n - commission, 2)
@@ -31,9 +33,9 @@ def open_position(state, decision, snap, today, cfg, reasons, fills=None, execut
            "max_profit": decision["max_profit"], "pop": decision["pop"], "commission_open": round(commission, 2),
            "rules_version": cfg["rules_version"], "open_reasons": reasons,
            "fill_source": "alpaca" if fills else "model", "execution": execution}
-    if fills:  # risk at the actual price
-        risk = (decision["width"] - net) if net > 0 else -net
-        pos["max_loss"] = round(risk * 100 * n + 2 * commission, 2)
+    if fills:
+        risk_per_share_at_actual_price = (decision["width"] - net) if net > 0 else -net
+        pos["max_loss"] = round(risk_per_share_at_actual_price * 100 * n + 2 * commission, 2)
     state["positions"].append(pos)
     state["events"].append({"date": today.isoformat(), "type": "open", "id": pos["id"],
                             "text": f"Opened #{pos['id']} {pos['structure'].replace('_', ' ')} x{n}, "
@@ -41,13 +43,15 @@ def open_position(state, decision, snap, today, cfg, reasons, fills=None, execut
     return pos
 
 
-def close_position(state, pos, snap, today, cfg, reason, settle_spot=None, fills=None, execution=None):
+def close_position(state: dict[str, Any], pos: dict[str, Any], snap: Snapshot, today: dt.date, cfg: dict[str, Any], reason: list[str],
+                   settle_spot: float | None = None, fills: dict[str, float] | None = None, execution: dict[str, Any] | None = None) -> dict[str, Any]:
     """Close at today's quotes (buy back shorts, sell longs); or settle at intrinsic if settle_spot is given."""
     quotes = {o["symbol"]: o for o in snap["options"]} if snap else {}
     n, comm = pos["contracts"], cfg["commission_per_contract"]
     flow, legs_out = 0.0, []
     for l in pos["legs"]:
         side = "buy" if l["side"] == "sell" else "sell"
+        p: float | None
         if settle_spot is not None:
             p = px.intrinsic(settle_spot, l["strike"], l["right"])
         elif fills and l["symbol"] in fills:
@@ -75,8 +79,8 @@ def close_position(state, pos, snap, today, cfg, reason, settle_spot=None, fills
     return done
 
 
-def mark_position(pos, snap):
-    """Value of the position at mid prices (long legs +, short legs -), in dollars."""
+def mark_position(pos: dict[str, Any], snap: Snapshot) -> tuple[float, list[dict[str, Any]]]:
+    """Dollar value at mid prices (long legs +, short legs -), and each leg's mark."""
     quotes = {o["symbol"]: o for o in snap["options"]}
     total, legs = 0.0, []
     for l in pos["legs"]:
@@ -90,5 +94,5 @@ def mark_position(pos, snap):
     return round(total, 2), legs
 
 
-def equity(state, snap):
+def equity(state: dict[str, Any], snap: Snapshot) -> float:
     return round(state["cash"] + sum(mark_position(p, snap)[0] for p in state["positions"]), 2)

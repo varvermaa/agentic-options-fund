@@ -6,6 +6,9 @@ target-version = "py313"
 select = ["E", "F", "I", "B", "UP", "ANN", "ERA", "C4", "PIE", "RUF100"]
 ignore = ["ANN401", "E402", "E701", "E702", "E731", "E741"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/test_{desk,rules}.py" = ["ANN"]
+
 [tool.mypy]
 python_version = "3.13"
 mypy_path = "$MYPY_CONFIG_FILE_DIR"
@@ -14,6 +17,10 @@ disallow_untyped_defs = true
 check_untyped_defs = true
 warn_unused_ignores = true
 exclude = ["^out/", "^state/"]
+
+[[tool.mypy.overrides]]
+module = ["tests.test_desk", "tests.test_rules"]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

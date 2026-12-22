@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Firm scorecard: primary metric, secondary metrics and guardrails, from logs the code writes (docs/ops/metrics.md).
+"""Firm scorecard: primary metric, secondary metrics and guardrails, from logs the code writes.
 
   python3 ops/metrics.py report                                   # the scorecard
   python3 ops/metrics.py session <seat> ok|fail <seconds> [note]  # the PM logs each LLM seat call (Python cannot see it)
@@ -7,35 +7,37 @@
   python3 ops/metrics.py miss <trade_id> <stage> <why>            # tag a trade hurt by a change the firm missed
   python3 ops/metrics.py rule <trade_id> <rule> <why>             # tag a rule break the audit cannot see
   python3 ops/metrics.py answer <seat> <case> APPROVE|VETO        # one consistency-test answer
-Logging never raises: a broken metric must not stop a trade or an exit.
 """
 import datetime as dt
 import glob
 import json
 import os
 import sys
+from collections.abc import Sequence
+from typing import Any
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
+from antpaper.firm import SEATS
+
 ET = ZoneInfo("America/New_York")
 DIR = os.path.join(HERE, "state", "metrics")
-# pipeline stage -> seat that owns it, in pipeline order
-STAGES = {"event-check": "event-analyst", "data": "data-engineer", "risk-check": "risk-manager", "schedule": "code-engineer",
+STAGE_OWNERS = {"event-check": "event-analyst", "data": "data-engineer", "risk-check": "risk-manager", "schedule": "code-engineer",
           "monitoring": "portfolio-manager", "price-gap": "risk-manager", "execution": "execution-trader"}
-SEATS = ["portfolio-manager", "quant-researcher", "risk-manager", "event-analyst", "code-engineer", "execution-trader", "crowd-panel",
-         "data-analyst", "data-engineer", "data-scientist"]
 PING_HOURS, PING_MIN, GRACE_MIN = range(10, 16), 35, 20
 MIN_BASELINE, MIN_CALLS = 50, 20
-MAX_FAIL_RATE, MAX_SLOW_RATE = 0.02, 0.10   # 5% of calls are over their own p95 by definition, so the alert is at twice that
-OVERSHOOT = 1.10                            # a stop that closes over 10% past its trigger counts as a miss
+SHARE_OVER_P95_BY_DEFINITION = 0.05
+MAX_FAIL_RATE, MAX_SLOW_RATE = 0.02, 2 * SHARE_OVER_P95_BY_DEFINITION
+OVERSHOOT = 1.10
 
 
-def _now():
+def _now() -> dt.datetime:
     return dt.datetime.now(ET)
 
 
-def _write(name, row):
+def _write(name: str, row: dict[str, Any]) -> None:
+    """Never raises: a broken metric must not stop a trade or an exit."""
     try:
         os.makedirs(DIR, exist_ok=True)
         with open(os.path.join(DIR, name), "a") as f:
@@ -44,8 +46,8 @@ def _write(name, row):
         pass
 
 
-def _read(path):
-    out = []
+def _read(path: str) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     try:
         with open(path) as f:
             for line in f:
@@ -58,11 +60,11 @@ def _read(path):
     return out
 
 
-def rows(name):
+def rows(name: str) -> list[dict[str, Any]]:
     return _read(os.path.join(DIR, name))
 
 
-def api_kind(method, url):
+def api_kind(method: str, url: str) -> tuple[str, str]:
     """(kind, seat) for an Alpaca URL: the seat is the owner of that data, not a separate login."""
     path = url.split("?")[0]
     if "/orders" in path:
@@ -78,51 +80,52 @@ def api_kind(method, url):
     return "account", "risk-manager"
 
 
-def log_api(method, url, seconds, ok, attempts, error=""):
+def log_api(method: str, url: str, seconds: float, ok: bool, attempts: int, error: object = "") -> None:
     kind, seat = api_kind(method, url)
     _write(f"api_{_now():%Y%m}.jsonl", {"kind": kind, "seat": seat, "ms": round(seconds * 1000), "ok": ok, "attempts": attempts, "error": str(error)[:160]})
 
 
-def log_session(seat, job, ok, seconds, note=""):
+def log_session(seat: str, job: str, ok: bool, seconds: float, note: object = "") -> None:
     _write("sessions.jsonl", {"seat": seat, "job": job, "ok": ok, "sec": round(seconds, 1), "note": str(note)[:200]})
 
 
-def log_signal(trade, code):
+def log_signal(trade: str, code: str) -> None:
     _write("signals.jsonl", {"trade": trade, "code": code})
 
 
-def log_miss(trade, stage, why, source="manual"):
-    if stage not in STAGES:
-        raise SystemExit(f"unknown stage {stage}; use one of {', '.join(STAGES)}")
-    _write("misses.jsonl", {"trade": trade, "stage": stage, "seat": STAGES[stage], "why": why, "source": source})
+def log_miss(trade: str, stage: str, why: str, source: str = "manual") -> None:
+    if stage not in STAGE_OWNERS:
+        raise SystemExit(f"unknown stage {stage}; use one of {', '.join(STAGE_OWNERS)}")
+    _write("misses.jsonl", {"trade": trade, "stage": stage, "seat": STAGE_OWNERS[stage], "why": why, "source": source})
 
 
-def stop_miss(credit, debit, stop_mult, signals, missed_slot):
-    """Stage that let a stop close more than 10% past its trigger, or None. signals: codes logged by EARLIER pings."""
+def stop_miss(credit: float, debit: float, stop_mult: float, signals: list[str], missed_slot: bool) -> str | None:
+    """Stage that let a stop close too far past its trigger, or None; signals are the codes logged by EARLIER pings."""
     if debit - credit <= OVERSHOOT * stop_mult * credit:
         return None
-    if any(s == "STOP_LOSS" for s in signals):
-        return "execution"      # an earlier ping saw it and the close did not fill
+    earlier_ping_saw_the_stop_but_close_did_not_fill = any(s == "STOP_LOSS" for s in signals)
+    if earlier_ping_saw_the_stop_but_close_did_not_fill:
+        return "execution"
     if signals and signals[-1] == "NO_QUOTE":
         return "data"
     return "schedule" if missed_slot else "price-gap"
 
 
-def check_stop(trade, credit, debit, cfg):
-    """Called after a STOP_LOSS close; tags an automatic miss. The signal of the current ping is the last one logged."""
+def check_stop(trade: str, credit: float, debit: float, cfg: dict[str, Any]) -> None:
+    """Called after a STOP_LOSS close; tags an automatic miss."""
     try:
         now = _now()
-        codes = [s["code"] for s in rows("signals.jsonl") if s["trade"] == trade][:-1]
-        stage = stop_miss(credit, debit, cfg["stop_loss_mult"], codes, bool(missed_pings(now.date(), now)))
+        codes_before_this_ping = [s["code"] for s in rows("signals.jsonl") if s["trade"] == trade][:-1]
+        stage = stop_miss(credit, debit, cfg["stop_loss_mult"], codes_before_this_ping, bool(missed_pings(now.date(), now)))
         if stage:
             log_miss(trade, stage, f"stop at loss {cfg['stop_loss_mult'] * credit:.2f}/sh, closed at {debit - credit:.2f}/sh", "auto")
     except Exception:
         pass
 
 
-def trades():
-    """Every closed trade: {id, strategy, pnl net of fees, orders, test}."""
-    out = []
+def trades() -> list[dict[str, Any]]:
+    """Every closed trade, with pnl net of fees."""
+    out: list[dict[str, Any]] = []
     for i, r in enumerate(_read(os.path.join(HERE, "state", "desk", "closed.jsonl"))):
         out.append({"id": r.get("id") or f"desk-{i}", "strategy": "desk " + ((r.get("scenario") or "unknown").split("|")[0]), "pnl": r["pnl"], "orders": 2, "closed": r["date"]})
     for sleeve, p in (("ANT weekly", "state/state.json"), ("SPY weekly", "state/SPY/state.json")):
@@ -140,8 +143,8 @@ def trades():
     return out
 
 
-def open_trades():
-    """Ids of trades that are open now (desk book, weekly sleeves, filled tests)."""
+def open_trades() -> list[str]:
+    """Ids of trades open now: desk book, weekly sleeves, filled tests."""
     done, out = {t["id"] for t in trades()}, []
     try:
         out += [b["client_order_id"] for b in json.load(open(os.path.join(HERE, "state", "desk", "book.json"))).values()]
@@ -159,8 +162,8 @@ def open_trades():
     return [x for x in dict.fromkeys(out) if x not in done]
 
 
-def link(sid, name, ids, open_ids, existing):
-    """Rows that put open trades into strategy sid. Refuses closed trades, so results cannot be regrouped afterwards."""
+def link(sid: str, name: str, ids: Sequence[str], open_ids: Sequence[str], existing: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Refuses closed trades, so results cannot be regrouped afterwards."""
     taken = {r["trade"]: r["strategy_id"] for r in existing}
     for t in ids:
         if t not in open_ids:
@@ -173,14 +176,15 @@ def link(sid, name, ids, open_ids, existing):
     return [{"strategy_id": sid, "name": name, "trade": t} for t in ids]
 
 
-def log_strategy(sid, name, trade):
+def log_strategy(sid: str, name: str, trade: str) -> None:
     _write("strategies.jsonl", {"strategy_id": sid, "name": name, "trade": trade})
 
 
-def strategies(ts, links, open_ids=()):
-    """One row per deployed strategy: linked trades together, any other trade as a strategy of its own.
-    A strategy is closed once every trade in it is closed; its result is the sum of its trades."""
-    by_id, groups, linked = {t["id"]: t for t in ts}, {}, set()
+def strategies(ts: list[dict[str, Any]], links: Sequence[dict[str, Any]], open_ids: Sequence[str] = ()) -> list[dict[str, Any]]:
+    """One row per strategy (an unlinked trade is its own); closed once every trade in it is, result = their sum."""
+    by_id = {t["id"]: t for t in ts}
+    groups: dict[str, dict[str, Any]] = {}
+    linked: set[str] = set()
     for r in links:
         if r["trade"] not in linked:
             linked.add(r["trade"])
@@ -199,9 +203,9 @@ def strategies(ts, links, open_ids=()):
     return out
 
 
-def score(ts, links=(), open_ids=()):
-    """Primary: winning strategies / closed strategies (net P&L of all trades in it, after fees, above zero)."""
-    def one(xs):
+def score(ts: list[dict[str, Any]], links: Sequence[dict[str, Any]] = (), open_ids: Sequence[str] = ()) -> dict[str, Any]:
+    """Primary metric: winning / closed strategies, a win being net P&L after fees above zero."""
+    def one(xs: list[dict[str, Any]]) -> dict[str, Any]:
         wins, pnl, orders = sum(x["pnl"] > 0 for x in xs), sum(x["pnl"] for x in xs), sum(x["orders"] for x in xs)
         return {"closed": len(xs), "wins": wins, "success_rate": wins / len(xs) if xs else None, "revenue": round(pnl, 2),
                 "revenue_per_order": round(pnl / orders, 2) if orders else None}
@@ -213,10 +217,11 @@ def score(ts, links=(), open_ids=()):
             "revenue_all_trades": round(sum(t["pnl"] for t in ts), 2)}
 
 
-def miss_losses(ts, misses):
-    """Losing trades with a miss, each counted once at its first-tagged (root) stage; open = tagged but not closed yet."""
-    pnl, seen = {t["id"]: t["pnl"] for t in ts}, set()
-    out = {"count": 0, "dollars": 0.0, "by_stage": {s: {"count": 0, "dollars": 0.0} for s in STAGES}, "open": []}
+def miss_losses(ts: list[dict[str, Any]], misses: list[dict[str, Any]]) -> dict[str, Any]:
+    """Losing trades with a miss, counted once at the first-tagged (root) stage; open = not closed yet."""
+    pnl = {t["id"]: t["pnl"] for t in ts}
+    seen: set[str] = set()
+    out: dict[str, Any] = {"count": 0, "dollars": 0.0, "by_stage": {s: {"count": 0, "dollars": 0.0} for s in STAGE_OWNERS}, "open": []}
     for m in misses:
         if m["trade"] in seen:
             continue
@@ -230,20 +235,20 @@ def miss_losses(ts, misses):
     return out
 
 
-def p95(xs):
+def p95(xs: Sequence[float]) -> float:
     xs = sorted(xs)
     return xs[max(0, -(-len(xs) * 95 // 100) - 1)]
 
 
-def api_health(calls, day):
-    """Per seat: today's calls, failures and share slower than the p95 of earlier days (same kind of call)."""
+def api_health(calls: list[dict[str, Any]], day: dt.date) -> tuple[dict[str, dict[str, int]], dict[str, float]]:
+    """(per-seat counts for day, p95 ms per kind of call from earlier days)."""
     today = [c for c in calls if c["time"][:10] == str(day)]
-    base = {}
+    base: dict[str, list[float]] = {}
     for c in calls:
         if c["ok"] and c["time"][:10] < str(day):
             base.setdefault(c["kind"], []).append(c["ms"])
     limit = {k: p95(v[-500:]) for k, v in base.items() if len(v) >= MIN_BASELINE}
-    out = {}
+    out: dict[str, dict[str, int]] = {}
     for c in today:
         s = out.setdefault(c["seat"], {"calls": 0, "failed": 0, "order_failed": 0, "judged": 0, "slow": 0})
         s["calls"] += 1
@@ -255,8 +260,8 @@ def api_health(calls, day):
     return out, limit
 
 
-def missed_slots(pings, day, close, now, started):
-    """Hourly slots on a trading day with no successful ping from 5 minutes before to 20 minutes after."""
+def missed_slots(pings: list[dt.datetime], day: dt.date, close: dt.datetime, now: dt.datetime, started: dt.datetime) -> list[str]:
+    """Hourly slots with no successful ping from 5 minutes before to GRACE_MIN after."""
     out = []
     for h in PING_HOURS:
         slot = dt.datetime(day.year, day.month, day.day, h, PING_MIN, tzinfo=ET)
@@ -268,7 +273,7 @@ def missed_slots(pings, day, close, now, started):
     return out
 
 
-def missed_pings(day, now=None):
+def missed_pings(day: dt.date, now: dt.datetime | None = None) -> list[str]:
     from antpaper import alpaca
     now, ses = now or _now(), rows("sessions.jsonl")
     if not ses:
@@ -281,19 +286,25 @@ def missed_pings(day, now=None):
     return missed_slots(pings, day, close, now, dt.datetime.fromisoformat(ses[0]["time"]))
 
 
-def api_calls():
+def api_calls() -> list[dict[str, Any]]:
     return [c for p in sorted(glob.glob(os.path.join(DIR, "api_*.jsonl")))[-2:] for c in _read(p)]
 
 
-def previous_day(day, ses):
-    """Last logged day before this one, so slots after the final check of a day are still caught the next day."""
+def previous_day(day: dt.date, ses: list[dict[str, Any]]) -> dt.date | None:
+    """Last logged day before this one, so slots after a day's final check are still caught the next day."""
     days = [s["time"][:10] for s in ses if s["time"][:10] < str(day)]
     return dt.date.fromisoformat(max(days)) if days else None
 
 
-def breaches(day=None):
+def days_to_check_including_unlogged(day: dt.date, ses: list[dict[str, Any]]) -> list[dt.date]:
+    first = previous_day(day, ses) or day
+    return [day - dt.timedelta(days=n) for n in range(min((day - first).days, 10), -1, -1)]
+
+
+def breaches(day: dt.date | None = None) -> list[str]:
     """Plain-language guardrail alerts for one day; empty when all is well."""
-    day, out = day or _now().date(), []
+    day = day or _now().date()
+    out: list[str] = []
     health, _ = api_health(api_calls(), day)
     ses = rows("sessions.jsonl")
     for seat in SEATS:
@@ -305,8 +316,7 @@ def breaches(day=None):
             out.append(f"{seat}: {h['failed']} of {h['calls']} API calls failed")
         if h and h["judged"] >= MIN_CALLS and h["slow"] / h["judged"] > MAX_SLOW_RATE:
             out.append(f"{seat}: {h['slow']} of {h['judged']} API calls slower than the normal p95")
-    first = previous_day(day, ses) or day   # also walks days with no log at all: a fully missed day is the worst miss
-    for d in [day - dt.timedelta(days=n) for n in range(min((day - first).days, 10), -1, -1)]:
+    for d in days_to_check_including_unlogged(day, ses):
         gone = missed_pings(d)
         if gone:
             out.append(f"code-engineer: hourly check missed on {d} at {', '.join(gone)} ET")
@@ -315,7 +325,7 @@ def breaches(day=None):
     return out
 
 
-def report():
+def report() -> str:
     ts, day = trades(), _now().date()
     try:
         now_open = open_trades()
@@ -332,7 +342,7 @@ def report():
     out.append(f"SECONDARY: total revenue ${s['revenue_all_trades']:+,.2f} from {s['trades']} closed trades ({s['trade_wins']} won)")
     out += [f"  open strategy {x['id']} ({x['name']}): {x['open']} of {x['trades']} trade(s) open, closed so far ${x['pnl']:+,.2f}" for x in s["open"]]
     out.append(f"GUARDRAIL losses from missed changes: {m['count']} (${m['dollars']:+,.2f}); still open: {len(m['open'])}")
-    out += [f"  {k} ({STAGES[k]}): {v['count']} (${v['dollars']:+,.2f})" for k, v in m["by_stage"].items()]
+    out += [f"  {k} ({STAGE_OWNERS[k]}): {v['count']} (${v['dollars']:+,.2f})" for k, v in m["by_stage"].items()]
     out += [f"  open: {x['trade']} at {x['stage']}: {x['why']}" for x in m["open"]]
     health, limit = api_health(api_calls(), day)
     out.append(f"GUARDRAIL agents, {day}")
