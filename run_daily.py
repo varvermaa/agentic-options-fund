@@ -172,12 +172,20 @@ def main() -> None:
     for done in exits:
         if live and done.get("arm"):
             learner.log_reward(a.state, snap_date.isoformat(), done["arm"], "live", done)
+    books = reconcile(state, a.state) if live and use_orders else None
+    blocked = None
+    if books and books["ok"] is not True:
+        problem = " ".join(str(books.get("error") or books["diff"]).split())[:200]
+        blocked = f"The records do not match the broker, so no new trade: {problem}"
+        state["events"].append({"date": snap_date.isoformat(), "type": "warn", "id": None, "text": blocked})
     eq_now = broker.equity(state, snap)
-    usable_cash = live_cash(state["cash"]) if use_orders else state["cash"]
+    usable_cash = live_cash(state["cash"]) if use_orders and not blocked else state["cash"]
     account = {"equity": eq_now, "cash": usable_cash, "open_positions": len(state["positions"])}
     decision: dict[str, Any]
     new_entries_halted = os.path.exists(os.path.join(a.state, "HALT"))
-    if new_entries_halted:
+    if blocked:
+        decision = {"action": "none", "metrics": {}, "reasons": [["R1", blocked]]}
+    elif new_entries_halted:
         decision = {"action": "none", "metrics": {}, "reasons": [["R1", "Kill switch: state/HALT exists, so no new trades. Delete it to resume."]]}
     elif live and exits:
         decision = {"action": "none", "metrics": {}, "reasons": [["R15", "A trade was closed today; the next entry waits for tomorrow's run."]]}
@@ -231,12 +239,14 @@ def main() -> None:
     state["beliefs"] = learner.beliefs(cfg, a.state)
     jdump(learner.playbook(cfg, a.state), os.path.join(a.state, "playbook.json"))
     if clock is not None:
-        state["broker_check"] = reconcile(state, a.state)
+        state["broker_check"] = books if blocked else reconcile(state, a.state)
     state["last_asof"] = snap["asof"]
     state["last_run"] = {"now": now.isoformat(sep=" ", timespec="minutes"), "mode": mode, "asof": snap["asof"], "raw": raw_paths}
     jdump(state, state_path)
     write_outputs(state, snap, decision, mode, cfg, a.out)
     summary(state, snap, decision, mode, exits)
+    if blocked:
+        raise SystemExit(f"{cfg['sleeve']} sleeve: {blocked}")
 
 
 def live_cash(ledger_cash: float) -> float:
@@ -291,6 +301,21 @@ def load_sleeve_cfg(name: str) -> dict[str, Any]:
     return cfg
 
 
+def desk_holdings(orders: list[dict[str, Any]], today: dt.date) -> dict[str, int]:
+    """Signed filled qty per unexpired option from DESK- orders and their replacements; orders must be oldest first."""
+    have: dict[str, int] = {}
+    ours: set[str] = set()
+    for o in orders:
+        if str(o.get("client_order_id") or "").startswith("DESK-") or o.get("replaces") in ours:
+            ours.add(o["id"])
+            for l in o.get("legs") or [o]:
+                occ = data.OCC.match(l.get("symbol") or "")
+                if occ and occ.group(2) >= f"{today:%y%m%d}":
+                    q = int(float(l.get("filled_qty") or 0))
+                    have[l["symbol"]] = have.get(l["symbol"], 0) + (q if l["side"] == "buy" else -q)
+    return have
+
+
 def reconcile(state: dict[str, Any], state_dir: str) -> dict[str, Any]:
     """Compare the ledger's open legs with the Alpaca paper account's option positions."""
     want: dict[str, int] = {}
@@ -303,8 +328,10 @@ def reconcile(state: dict[str, Any], state_dir: str) -> dict[str, Any]:
                 if x.get("asset_class") == "us_option" and (occ := data.OCC.match(x["symbol"])) and occ.group(1) == root}
         sys.path.insert(0, os.path.join(HERE, "ops"))
         import test_trade  # type: ignore[import-not-found]
-        client_test_order_legs = test_trade.holdings()
-        for s, q in client_test_order_legs.items():
+        explained_outside_the_ledger = test_trade.holdings()
+        for s, q in desk_holdings(alpaca.all_orders(state_dir), dt.datetime.now(ET).date()).items():
+            explained_outside_the_ledger[s] = explained_outside_the_ledger.get(s, 0) + q
+        for s, q in explained_outside_the_ledger.items():
             if s in have:
                 have[s] -= q
         have = {s: q for s, q in have.items() if q}

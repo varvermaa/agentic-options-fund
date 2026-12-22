@@ -265,6 +265,20 @@ def get_order(order_id: str, state_dir: str | None = None) -> Any:
     return request("GET", f"{TRADE}/v2/orders/{order_id}", {"nested": "true"}, state_dir=state_dir)
 
 
+def all_orders(state_dir: str | None = None) -> list[dict[str, Any]]:
+    """Every order on the account, oldest first with legs nested; raises rather than return only part of the list."""
+    found: dict[str, dict[str, Any]] = {}
+    after = None
+    for _ in range(200):
+        page = request("GET", TRADE + "/v2/orders", {"status": "all", "limit": 500, "nested": "true", "direction": "asc", "after": after}, state_dir=state_dir)
+        new = {o["id"]: o for o in page if o["id"] not in found}
+        if not new:
+            return list(found.values())
+        found.update(new)
+        after = page[-1].get("submitted_at")
+    raise ValueError("the order list did not end within 200 pages")
+
+
 def cancel_order(order_id: str, state_dir: str | None = None) -> Any:
     try:
         return request("DELETE", f"{TRADE}/v2/orders/{order_id}", state_dir=state_dir)

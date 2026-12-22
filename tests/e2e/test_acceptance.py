@@ -8,6 +8,7 @@ import statistics
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -365,6 +366,62 @@ def test_only_the_live_checkout_can_change_orders(world: World, call: str, devel
     before = [dict(o) for o in world.book["orders"]]
     result = world.run("-c", attempt)
     assert ("refusing" in result.text and "development copy" in result.text and world.book["orders"] == before) if development_copy else "SENT" in result.text
+
+
+def ready_ant_sleeve(world: World) -> tuple[str, ...]:
+    """An ANT sleeve that wants to sell a put spread, run as of a weekday just before the close."""
+    session = TODAY - dt.timedelta(days=max(0, TODAY.weekday() - 4))
+    now = dt.datetime.combine(session, dt.time(15, 40), ZoneInfo("America/New_York"))
+    world.list_ticker("ANT", iv=0.9, daily_step=0.8, wobble=1.0, price_step=0.35)
+    world.book["tickers"]["ANT"]["trade"]["t"] = now.isoformat()
+    world.book["clock"] = {"is_open": True, "next_close": now.replace(hour=16, minute=0).isoformat(), "next_open": "unused"}
+    (world.folder / "state/HALT").unlink()
+    return "run_daily.py", "--sleeve", "ANT", "--now", f"{now:%Y-%m-%d %H:%M}"
+
+
+def sleeve_entries(world: World) -> list[dict[str, Any]]:
+    return world.desk_orders("ant-")
+
+
+@covers("AC35")
+def test_a_sleeve_opens_when_the_books_match(world: World) -> None:
+    assert world.run(*ready_ant_sleeve(world)).code == 0
+    assert len(sleeve_entries(world)) == 1
+
+
+@covers("AC35")
+def test_a_sleeve_opens_nothing_over_an_unrecorded_position(world: World) -> None:
+    command = ready_ant_sleeve(world)
+    world.hold_spread("ANT", close_cost=0.8)
+    result = world.run(*command)
+    assert result.code != 0 and "do not match the broker" in result.text
+    assert not sleeve_entries(world)
+
+
+@covers("AC35")
+def test_recorded_trades_still_exit_while_the_books_differ(world: World) -> None:
+    command = ready_ant_sleeve(world)
+    world.run(*command)
+    ledger = world.folder / "state/state.json"
+    state = json.loads(ledger.read_text())
+    state["last_trade_date"] = None
+    ledger.write_text(json.dumps(state))
+    for leg in state["positions"][0]["legs"]:
+        world.quote(leg["symbol"], 0.10, 0.12) if leg["side"] == "sell" else world.quote(leg["symbol"], 0.08, 0.10)
+    world.hold_spread("ANT", close_cost=0.8)
+    assert world.run(*command).code != 0
+    orders = sleeve_entries(world)
+    assert len(orders) == 2 and "-close-" in orders[1]["client_order_id"]
+
+
+@covers("AC36")
+def test_a_desk_position_does_not_block_a_sleeve(world: World) -> None:
+    command = ready_ant_sleeve(world)
+    world.hold_spread("ANT", close_cost=0.8)
+    legs = [{"symbol": occ("ANT", 20, "P", 87), "side": "sell", "filled_qty": "1"}, {"symbol": occ("ANT", 20, "P", 82), "side": "buy", "filled_qty": "1"}]
+    world.book["orders"].append({"id": "order-0", "client_order_id": "DESK-ANT-20261201-87-1", "status": "filled", "qty": "1", "filled_qty": "1", "legs": legs})
+    assert world.run(*command).code == 0
+    assert len(sleeve_entries(world)) == 1
 
 
 def test_a_trade_from_screen_to_profit(world: World) -> None:
