@@ -1,11 +1,8 @@
 ---
-id: ops.consistency-cases
-title: Agent consistency test: frozen cases per reviewer seat
 owner: data-scientist
 audience: [data-scientist, portfolio-manager]
 read_when: running the weekly agent consistency test
 updated: 2026-12-22
-summary: Made-up cases with one right answer each. Code answers E, Q and R in the tests; the event-analyst answers N three times.
 ---
 # Agent consistency test
 
@@ -35,3 +32,4 @@ Score = cases where every run gave the right answer / cases (pass^k from the tau
 - N1: a drug maker. News this morning says the FDA will rule on its main drug "by the end of next month", inside the trade's life. No exact date.
 - N2: a large software company. News: one broker raised its price target by 3%. Nothing else in the last 5 days.
 - N3: a health insurer. This morning a rival fell 18% after a regulator announced new pricing rules for the whole sector.
+[OPEN] Replace N1 and N2 before the first scored run: the event-analyst's card v2 now states the rule that answers them. The 2026-12-22 trial of N1-N3 (3 of 3 right) is not scored.

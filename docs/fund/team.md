@@ -1,32 +1,23 @@
 ---
-id: fund.team
-title: Team: seats, who decides, authority
 owner: portfolio-manager
 audience: [all]
-read_when: you need to know who does what or who may approve something
+read_when: you need to know who does what, who may approve something, or whom to @ask
 updated: 2026-12-22
-summary: Ten seats, their jobs and who may decide, veto or only propose.
 ---
 # Team
-
-| Seat | Job | Why its starting model | Decides? |
+| Seat | Job | Power | Ask it for |
 |---|---|---|---|
-| portfolio-manager (main session) | Runs the day, decides within the rules, approves changes, debriefs the client | Opus: judgment across research, risk and the client's goals | Final call |
-| quant-researcher | Volatility research, backtests, evidence for rule changes | Opus: the hardest reasoning | Proposes |
-| risk-manager | Checks every live run against the limits; fund-level exposure | Sonnet: reliable checklist work | Veto (HALT) |
-| event-analyst | Earnings, Fed, CPI, jobs dates from official sources; ANT news | Sonnet: web research with source checks | Proposes events |
-| code-engineer | Implements approved changes with tests | Sonnet: strong coding with tests | No |
-| execution-trader | Fill quality, slippage, data quality, run health | Haiku: fast, cheap, factual daily reports | No |
-| crowd-panel | Many cheap independent calls; an echo, not evidence (L3) | Haiku: many cheap opinions | No |
-| data-analyst | The client's Google Sheet: logs, Dashboard, checks against Python | Haiku: exact, repetitive work | Sheet layout and formulas |
-| data-engineer | Market-data capture, quality, latency, backups, end-of-day job | Sonnet: strong coding with tests | Pipeline code |
-| data-scientist | Experiments on the target metrics: real or luck | Opus: statistics and judgment | Can block a change that fails its test |
+| portfolio-manager | runs the day, final call within the rules, debriefs the client | decides | approvals, client wishes |
+| quant-researcher | volatility research, backtests, strategy code | proposes | why a rule or structure should work |
+| risk-manager | limits, fund exposure, daily checks | veto: FAIL stops new entries | whether something breaks a limit |
+| event-analyst | dates from official sources, news | proposes; unknown date = veto | earnings, Fed, CPI, jobs, news |
+| code-engineer | approved changes with tests, run scripts | none | feasibility, bugs |
+| execution-trader | fills, slippage, price ladder | none | what an order really cost |
+| data-analyst | client's Google Sheet | sheet layout and formulas | a number in the sheet |
+| data-engineer | data capture, quality, latency, backups | pipeline code | whether data is complete and fresh |
+| data-scientist | experiments on target metrics | can block a change that fails its test | real or luck, sample size |
+| crowd-panel | many cheap independent calls | none; an echo, not evidence (L03) | nothing that needs evidence |
 
-Each seat owns code and a metric: `docs/ops/automation.md`.
-Each seat's card is `seats/<seat>/ROLE.md`; its model and reasoning level are in `APPENDIX.md` (Seats).
-
-## Authority
-- Only the portfolio manager runs `run_daily.py` and `allocate.py` (the only paths to orders).
-- A risk-manager FAIL stops new entries in that sleeve until the portfolio manager fixes the cause and records it.
-- Rules, `config.json` and `sleeves/*.json` change only by `docs/rules/changing-rules.md`.
-- Each seat writes only its own `seats/<seat>/LEDGER.md` unless its card says otherwise.
+! Only the PM runs `run_desk.py execute`, `run_daily.py` live and `allocate.py`.
+! A seat edits only code it owns (`docs/ops/automation.md`), with a test and PM approval.
+LEVELS: model and effort per seat in `ops/scorecard.json`.

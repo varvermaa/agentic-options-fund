@@ -1,13 +1,10 @@
 ---
-id: seats.data-scientist.ledger
-title: Data scientist ledger
 owner: data-scientist
 audience: [data-scientist, portfolio-manager]
-read_when: you are the data-scientist (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
+read_when: looking for past data-scientist work
 updated: 2026-12-22
-summary: Every task the data-scientist did: files read, steps, outcome, next time. Newest last.
 ---
-# Data scientist ledger (newest last; old entries move to `seats/data-scientist/archive/` automatically)
+# data-scientist ledger (newest last; written by `ops/talk.py reply`)
 
 ### 2026-12-22 - Hired
 - Scenario: n/a

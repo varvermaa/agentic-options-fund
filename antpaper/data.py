@@ -6,7 +6,7 @@ Chain:   https://cdn-api.cboe.com/api/global/delayed_quotes/options/<SYM>.json
 History: https://cdn-api.cboe.com/api/global/delayed_quotes/charts/historical/<SYM>.json
 Every raw answer is saved under state/raw/ so each decision can be re-run exactly.
 
-Note (2026-12-20): Cboe blocks cloud machines with a Cloudflare bot wall (docs/lessons/L06-cboe-blocked.md). Live
+Note (2026-12-20): Cboe blocks cloud machines with a Cloudflare bot wall (docs/lessons.md, L06). Live
 runs use the paper broker's API instead; this parser still reads Cboe chain files given with --chain.
 """
 import datetime as dt

@@ -1,29 +1,19 @@
 ---
-id: fund.sleeves
-title: Capital sleeves and when a sleeve closes
 owner: portfolio-manager
 audience: [portfolio-manager, risk-manager, quant-researcher]
 read_when: checking capital, a sleeve's settings, or whether a sleeve should close
-updated: 2026-12-20
-summary: The $100k split: SPY $70k, ANT $5k, SGOV $25k, and the closing rules.
+updated: 2026-12-22
 ---
-# Sleeves (fund: $100,000 paper on Alpaca)
-
+# Sleeves ($100,000 paper)
 | Sleeve | Capital | What | Settings | State |
 |---|---|---|---|---|
-| SPY index premium | $70,000 | Weekly SPY spreads, 6-10% of the sleeve at risk per trade | `config.json` + `sleeves/SPY.json` | `state/SPY/` |
-| ANT single stock | $5,000 | Weekly ANT spreads | `config.json` | `state/` |
-| T-bill reserve | $25,000 | SGOV (0-3 month T-bill ETF), bought by `allocate.py` | in `allocate.py` | `state/reserve/` |
+| SPY | $70,000 | weekly SPY spreads, 6-10% of the sleeve at risk per trade | `config.json` + `sleeves/SPY.json` | `state/SPY/` |
+| ANT | $5,000 | weekly ANT spreads | `config.json` | `state/` |
+| Reserve | $25,000 | SGOV (0-3 month T-bills), never used for options | `allocate.py` | `state/reserve/` |
+| Desk | shares fund equity | 30-45 DTE spreads, `docs/rules/desk.md` | `desk.json` | `state/desk/` |
 
-Why: the SPY backtest (`docs/research/backtests.md`) beat T-bills after tax; ANT has no option history
-to test and is kept small (one stock, and Claude is made by Anthropic); the reserve is a floor that
-always earns T-bills and is never used for options.
-
-## When a sleeve closes
-- On watch when its rolling 3-month after-tax return trails T-bills.
-- Closed after 6 months behind T-bills: no new entries, capital moves to the reserve.
-- The fund closes if every option sleeve is closed.
-- Fund drawdown over 15% of $100k: all sleeves HALT until the portfolio manager writes a lesson and a fix.
-
-## Fund-level risk
-Sum of open max losses across sleeves must stay under 15% of the fund ($15,000). The risk manager checks it.
+WHY: SPY beat T-bills after tax in the backtest (`docs/research/backtests.md`). ANT has no option history to test and Claude's maker is the company, so it stays small.
+WATCH: rolling 3-month after-tax return trails T-bills.
+CLOSE: 6 months behind T-bills -> no new entries, capital to the reserve. All option sleeves closed -> the fund closes.
+DRAWDOWN: fund 15% below $100,000 -> all sleeves HALT until the PM writes a lesson and a fix.
+FUND RISK: open max losses under $15,000 and, by D5, under 10% of equity; `ops/checks.py` enforces the smaller.

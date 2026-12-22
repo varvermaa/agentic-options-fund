@@ -1,13 +1,10 @@
 ---
-id: seats.data-analyst.ledger
-title: Data analyst ledger
 owner: data-analyst
 audience: [data-analyst, portfolio-manager]
-read_when: you are the data-analyst (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
+read_when: looking for past data-analyst work
 updated: 2026-12-22
-summary: Every task the data-analyst did: files read, steps, outcome, next time. Newest last.
 ---
-# Data analyst ledger (newest last; old entries move to `seats/data-analyst/archive/` automatically)
+# data-analyst ledger (newest last; written by `ops/talk.py reply`)
 
 ### 2026-12-22 - Hired
 - Scenario: n/a

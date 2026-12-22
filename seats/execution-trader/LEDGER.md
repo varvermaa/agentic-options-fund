@@ -1,13 +1,10 @@
 ---
-id: seats.execution-trader.ledger
-title: Execution trader ledger
 owner: execution-trader
 audience: [execution-trader, portfolio-manager]
-read_when: you are the execution-trader (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
-updated: 2026-12-20
-summary: Every task the execution-trader did: files read, steps, outcome, next time. Newest last.
+read_when: looking for past execution-trader work
+updated: 2026-12-22
 ---
-# Execution trader ledger (newest last; old entries move to `seats/execution-trader/archive/` automatically)
+# execution-trader ledger (newest last; written by `ops/talk.py reply`)
 
 ### 2026-12-20 - Ledger opened
 - Scenario: n/a

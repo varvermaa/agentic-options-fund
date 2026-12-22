@@ -63,15 +63,19 @@ Changes to settings go through registered experiments ([docs/ops/experiments.md]
 | Data analyst | Haiku | The client's Google Sheet: logs and dashboard |
 | Crowd panel | Haiku | Many cheap independent calls, as a sanity check only |
 
-Agents start with no memory. Each boots from its own small role card (`python3 ops/docs.py boot <seat>`) and keeps
-a ledger of steps and outcomes. Seven-day sprints give each seat a research task. A capability ladder
+Agents start with no memory, so the documents are the conversation. The portfolio manager sends one task file
+([ops/talk.py](ops/talk.py)) holding the charter, the seat's card, its lessons, its last results and the task. The seat answers with one
+JSON reply: evidence with sources, what it assumed, the case against itself, then the answer. Code rejects a reply that cites a missing
+file, and writes the seat's ledger. Protocol: [docs/ops/protocol.md](docs/ops/protocol.md). Seven-day sprints give each seat a research task. A capability ladder
 ([ops/promote.py](ops/promote.py)) moves seats up or down in reasoning effort and model tier based on sprint
 scores: an allocation rule, not motivation.
 
 ## Docs that agents can navigate
 
-Agents load knowledge in tiers rather than all at once:
-- **Tier 1:** a role card, the last 3 ledger entries, the charter.
+Every doc except this page is written for agents: one fact per line, fixed keys, `!` for hard rules ([docs/ops/format.md](docs/ops/format.md)).
+
+They load knowledge in tiers rather than all at once:
+- **Tier 1:** the task file.
 - **Tier 2:** small docs with headers (who they're for, when to read them).
 - **Tier 3:** code.
 
@@ -88,7 +92,7 @@ allocate.py    T-bill reserve
 ops/           metrics, daily checks, data pipeline, experiments, sheet sync, docs system, capability ladder, client report, dashboard data, test orders
 research/      backtests on historical option prices
 docs/          charter, rules, playbook, research notes, procedures, lessons
-seats/         one folder per agent: ROLE.md, LEDGER.md, history.md
+seats/         one folder per agent: ROLE.md (its card), LEDGER.md (its log)
 .claude/agents subagent definitions (model, effort, tools) that boot from the role cards
 tests/         rules, desk, execution, learner, metrics, docs system
 ```

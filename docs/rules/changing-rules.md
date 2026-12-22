@@ -1,18 +1,13 @@
 ---
-id: rules.changing
-title: How rules and settings change
 owner: portfolio-manager
-audience: [portfolio-manager, quant-researcher, code-engineer, risk-manager]
+audience: [portfolio-manager, quant-researcher, code-engineer, risk-manager, data-scientist]
 read_when: proposing, reviewing or making any change to rules, config or sleeves
-updated: 2026-12-20
-summary: Evidence first (5+ closed trades or a bug), lesson, version bump, test, approval path.
+updated: 2026-12-22
 ---
 # Changing rules
-
-1. Only after 5+ closed trades in that sleeve, for a clear bug, or for a rule that can never trade (L5).
-2. The quant researcher writes the proposal: rule ID, old vs new, evidence (trades or replays with counts),
-   expected effect, the test. The risk manager reviews it. The portfolio manager approves or rejects.
-3. Record a lesson first (`docs/lessons/TEMPLATE.md`), then the code engineer implements it with a test.
-4. Bump `rules_version` in `config.json`: patch = wording, minor = parameters, major = a new rule.
-   New rules apply to new entries only. Update the rule's doc in `docs/rules/` and the RULES list in `run_daily.py`.
-5. All tests pass (`python3 -m pytest -q tests`) and `python3 ops/docs.py build` reports no problems.
+WHEN: 5+ closed trades in that sleeve, or a clear bug, or a rule that can never trade (L05). Desk settings go through `docs/ops/experiments.md` instead.
+1. quant-researcher proposes: rule id, old vs new, evidence (trades or replays with counts), expected effect, the test.
+2. risk-manager reviews -> PM approves or rejects.
+3. Lesson line in `docs/lessons.md` first -> code-engineer (or the code's owner) implements with a test.
+4. Bump `rules_version` (`config.json` sleeves, `desk.json` desk): patch = wording, minor = parameters, major = new rule. New entries only. Update the rule's doc and the RULES list in `run_daily.py`.
+5. `python3 -m pytest -q tests` and `python3 ops/docs.py build` both clean. Row in `docs/playbook/changelog.md`.

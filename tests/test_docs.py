@@ -22,7 +22,7 @@ def tmp_docs(tmp_path):
         if os.path.isdir(os.path.join(HERE, d)):
             shutil.copytree(os.path.join(HERE, d), tmp_path / d)
     os.makedirs(tmp_path / "ops", exist_ok=True)
-    for f in ("AGENT.md", "ops/scorecard.json"):
+    for f in ("ops/scorecard.json",):
         shutil.copy(os.path.join(HERE, f), tmp_path / f)
     docs = load("docs_under_test", "ops/docs.py")
     docs.HERE = str(tmp_path)
@@ -47,9 +47,9 @@ def test_build_is_idempotent(tmp_path):
     docs.build(DAY)
     second = {p: open(p).read() for p in docs.doc_paths() + [str(tmp_path / "APPENDIX.md")]}
     assert first == second
-    role = open(tmp_path / "seats" / "risk-manager" / "ROLE.md").read()
-    assert "`docs/rules/exits.md`" in role and "`docs/rules/learning.md`" not in role   # map follows audiences
-    assert "`docs/fund/charter.md`:" not in role                                         # boot docs not repeated
+    rows = "\n".join(docs.reading_map("risk-manager"))
+    assert "`docs/rules/exits.md`" in rows and "`docs/rules/learning.md`" not in rows   # map follows audiences
+    assert "charter.md" not in rows and "protocol.md" not in rows                        # boot docs not repeated
 
 
 def test_reads_outside_audience_evolve_the_map(tmp_path):
@@ -63,7 +63,7 @@ def test_reads_outside_audience_evolve_the_map(tmp_path):
     assert changes == [{"date": DAY.isoformat(), "doc": "docs/rules/entry.md", "added_seat": "event-analyst", "reads_30d": 3}]
     meta, _ = docs.parse(str(tmp_path / "docs" / "rules" / "entry.md"))
     assert "event-analyst" in meta["audience"]
-    assert "`docs/rules/entry.md`" in open(tmp_path / "seats" / "event-analyst" / "ROLE.md").read()
+    assert "`docs/rules/entry.md`" in docs.boot("event-analyst")
     assert "added event-analyst to `docs/rules/entry.md`" in open(tmp_path / "APPENDIX.md").read()
     assert json.loads(open(tmp_path / "ops" / "docs_changes.jsonl").readline())["added_seat"] == "event-analyst"
     assert docs.build(DAY)[1] == []   # already in the audience: no second change
@@ -87,8 +87,49 @@ def test_rotate_archives_old_entries(tmp_path):
 def test_boot_gives_tier_one():
     docs = load("docs_boot", "ops/docs.py")
     out = docs.boot("quant-researcher")
-    assert out.startswith("# Quant researcher: role card")
-    assert "last 3 ledger entries" in out and "# DUET_FIN charter" in out and "---\nid:" not in out
+    assert out.startswith("# DUET_FIN charter") and "# Team protocol" in out and "# Quant researcher: card" in out
+    assert "L10 Use raw prices" in out and "L13 " not in out and "last 3 ledger entries" in out
+    assert "`docs/research/backtests.md` <-" in out and "---\nowner:" not in out
+
+
+def test_one_message_round_trip(tmp_path, monkeypatch):
+    """Ask, reply, follow-ups: the reply is checked, filed once, and becomes the ledger entry and session log."""
+    import sys
+    sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
+    import pytest
+    import talk
+    docs = tmp_docs(tmp_path)
+    logged = []
+    monkeypatch.setattr(talk, "docs", docs)
+    monkeypatch.setattr(talk, "HERE", str(tmp_path))
+    monkeypatch.setattr(talk, "TALK", str(tmp_path / "talk"))
+    monkeypatch.setattr(talk.metrics, "log_session", lambda *a: logged.append(a))
+    with pytest.raises(ValueError, match="done_when"):
+        talk.ask("risk-manager", {"goal": "x", "answer": "y"})
+    tid, prompt = talk.ask("risk-manager", {"goal": "Check size", "done_when": "a number", "answer": ["verdict"]})
+    text = open(prompt.split()[1].rstrip(".")).read()
+    assert "# Risk manager: card" in text and "GOAL: Check size" in text and tid in text
+    seen = lambda: docs.usage(talk._now().date()).get(("docs/rules/desk.md", "risk-manager"), 0)
+    before = seen()
+    good = {"id": tid, "status": "done", "evidence": [{"claim": "cap", "source": "docs/rules/desk.md:5"}], "assumed": [], "against": "small sample",
+            "answer": {"verdict": "PASS"}, "check": "met", "confidence": 90, "files_read": ["docs/rules/desk.md"], "next_time": "same"}
+    for change, why in [({"evidence": [{"claim": "a", "source": "docs/nope.md"}]}, "not found"), ({"evidence": [{"claim": "a", "source": "docs/rules/desk.md:9999"}]}, "past the end"),
+                        ({"evidence": [{"claim": "a"}]}, "source"), ({"answer": {}}, "lacks 'verdict'"), ({"against": ""}, "cannot be empty"),
+                        ({"confidence": 200}, "confidence"), ({"next_time": "x" * 5000}, "characters"), ({"status": "blocked"}, "needs 'ask'")]:
+        with pytest.raises(ValueError, match=why):
+            talk.reply({**good, **change})
+    assert talk.open_tasks() and not logged                              # nothing rejected was filed
+    talk.reply({**good, "status": "question", "ask": ["which sleeve?"]})
+    talk.say(tid, "SPY")
+    talk.reply(good)
+    assert talk.open_tasks() == [] and [x[2] for x in logged] == [True, True]
+    assert "Outcome: success (confidence 90" in docs.tail("risk-manager", 1) and docs.check() == []
+    assert seen() == before + 2     # feeds the reading map
+    with pytest.raises(ValueError, match="final reply"):
+        talk.reply(good)
+    talk.say(tid, "again")
+    with pytest.raises(ValueError, match="fresh agent"):
+        talk.say(tid, "and again")
 
 
 def test_fund_report_lines():

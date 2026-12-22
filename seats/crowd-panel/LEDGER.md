@@ -1,13 +1,10 @@
 ---
-id: seats.crowd-panel.ledger
-title: Crowd panel ledger
 owner: crowd-panel
 audience: [crowd-panel, portfolio-manager]
-read_when: you are the crowd-panel (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
-updated: 2026-12-20
-summary: Every task the crowd-panel did: files read, steps, outcome, next time. Newest last.
+read_when: looking for past crowd-panel work
+updated: 2026-12-22
 ---
-# Crowd panel ledger (newest last; old entries move to `seats/crowd-panel/archive/` automatically)
+# crowd-panel ledger (newest last; written by the PM)
 
 ### 2026-12-20 - Ledger opened
 - Scenario: n/a

@@ -1,13 +1,10 @@
 ---
-id: seats.quant-researcher.ledger
-title: Quant researcher ledger
 owner: quant-researcher
 audience: [quant-researcher, portfolio-manager]
-read_when: you are the quant-researcher (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
-updated: 2026-12-20
-summary: Every task the quant-researcher did: files read, steps, outcome, next time. Newest last.
+read_when: looking for past quant-researcher work
+updated: 2026-12-22
 ---
-# Quant researcher ledger (newest last; old entries move to `seats/quant-researcher/archive/` automatically)
+# quant-researcher ledger (newest last; written by `ops/talk.py reply`)
 
 ### 2026-12-20 - Ledger opened
 - Scenario: n/a

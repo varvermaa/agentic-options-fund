@@ -31,11 +31,13 @@ def run(positions, risk_rows, equity, cfg, today):
     out.append((not alarms, "defined risk: " + ("; ".join(alarms) or f"{len(spreads)} spread(s), every short leg covered")))
     risk = sum(r["max_loss"] for r in risk_rows)
     out.append((risk <= min(FUND_MAX_LOSS, cfg["max_heat_frac"] * equity), f"open max loss ${risk:,.0f}"))
-    late = [s["ticker"] for s in spreads if (dt.date.fromisoformat(s["expiry"]) - today).days < cfg["exit_dte"]]
-    out.append((not late, "no spread held past 7 days to expiry" if not late else f"held past 7 days to expiry: {late}"))
+    late = [s["ticker"] for s in spreads if (dt.date.fromisoformat(s["expiry"]) - today).days <= cfg["exit_dte"]]
+    out.append((not late, "no spread left open at 7 days to expiry" if not late else f"still open at 7 days or less to expiry: {late}"))
     cal = events.load()
-    hit = [f"{s['ticker']} {v}" for s in spreads for v in events.check(s["ticker"], s["expiry"], today, cal)[0]]
-    out.append((not hit, "no company event inside an open trade" if not hit else "; ".join(hit)))
+    found = [(s["ticker"], events.check(s["ticker"], s["expiry"], today, cal)) for s in spreads]
+    hit = [f"{t} {v}" for t, (veto, _) in found for v in veto]
+    unknown = [u for _, (_, unk) in found for u in unk]     # reported, not a FAIL: a trade already open cannot be vetoed
+    out.append((not hit, "; ".join(hit) if hit else "no known company event inside an open trade" + (f" (unknown: {'; '.join(unknown)})" if unknown else "")))
     for p in ("state/state.json", "state/SPY/state.json"):
         try:
             b = json.load(open(os.path.join(HERE, p))).get("broker_check") or {}

@@ -374,3 +374,13 @@ def test_full_afternoon_ping(tmp_path, monkeypatch, capsys, fail):
     else:
         assert "CANDIDATES" in out and "XYZ earnings date is not confirmed" in out
     assert metrics.rows("equity.jsonl")[0]["equity"] == 100000
+
+
+def test_risk_check_flags_a_spread_still_open_on_exit_day(monkeypatch):
+    import checks
+    spread = {"ticker": "ZZZ", "expiry": (TODAY + dt.timedelta(days=7)).isoformat()}
+    monkeypatch.setattr(checks.vrp, "spreads_from_positions", lambda *a: ([spread], []))
+    monkeypatch.setattr(checks.alpaca, "_request", lambda *a: (_ for _ in ()).throw(ValueError("refused: paper only")))
+    got = checks.run([], [], 100000, {"max_heat_frac": .1, "exit_dte": 7}, TODAY)
+    assert (False, "still open at 7 days or less to expiry: ['ZZZ']") in got
+    assert any("ZZZ earnings date is not confirmed" in text and ok for ok, text in got)      # unknown is shown, not failed

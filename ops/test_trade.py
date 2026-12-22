@@ -4,7 +4,7 @@
 Every order's client_order_id starts with "TEST-". Records go to state/TEST/orders.jsonl only; the sleeves'
 reconciliation subtracts filled TEST legs (holdings()) so it reports no false difference.
   python3 ops/test_trade.py status          # each test order's status and fills
-  python3 ops/test_trade.py cancel-open     # cancel unfilled test orders (risk manager: cancel by Monday's close)
+  python3 ops/test_trade.py cancel-open     # cancel unfilled test orders (PM only, and only if the client says so: H9)
 """
 import datetime as dt
 import json

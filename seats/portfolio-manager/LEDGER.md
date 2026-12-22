@@ -1,13 +1,10 @@
 ---
-id: seats.portfolio-manager.ledger
-title: Portfolio manager ledger
 owner: portfolio-manager
 audience: [portfolio-manager]
-read_when: you are the portfolio-manager (last 3 entries are tier 1), or the portfolio manager writes a standup or sprint review
-updated: 2026-12-20
-summary: Every task the portfolio-manager did: files read, steps, outcome, next time. Newest last.
+read_when: looking for past portfolio-manager work
+updated: 2026-12-22
 ---
-# Portfolio manager ledger (newest last; old entries move to `seats/portfolio-manager/archive/` automatically)
+# portfolio-manager ledger (newest last; written by the PM)
 
 ### 2026-12-20 - Ledger opened
 - Scenario: n/a
@@ -74,3 +71,11 @@ summary: Every task the portfolio-manager did: files read, steps, outcome, next 
 - Found: my notes made any Fed or CPI date a veto, which the client's directive does not say; appending to the sheet pushed formulas down; raw option days were not in the backup. All three fixed.
 - Outcome: success (44 tests, live dry run, 9 of 9 consistency cases); no strategy closed yet
 - Next time: compare written procedures with the client's own words before building on them.
+
+### 2026-12-22 - Docs rewritten for talking to seats
+- Scenario: n/a (operations)
+- Files read: all docs and role cards, ops/docs.py, run_desk.py, ops/test_trade.py, ops/checks.py
+- Steps: client asked for documents that make team conversation work best. One fact per line; one task file out, one checked JSON reply back (`ops/talk.py`). Ran three live conversations: event-analyst, risk-manager, data-engineer.
+- Found: TEST spreads near expiry were not flagged by the risk check; the raw archive was 89% of local time in the screen (now about 5x faster, 17 of 17 files read back identical). Both fixed. C++ would not help: the API limit is the bottleneck.
+- Outcome: success (tests and docs build pass); lower token use is not measured, only document size (-37%)
+- Next time: have a seat use a new format on real work before calling it done.
