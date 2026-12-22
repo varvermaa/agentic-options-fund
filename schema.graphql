@@ -101,6 +101,62 @@ type Spread {
 type ClosedTrade {
   scenario: String!
   pnl: Float!
+  date: String
+  ticker: String
+  rule: ExitRule
+  contracts: Int
+}
+
+type Day {
+  screened: Boolean!
+  debriefed: Boolean!
+  actions: [String!]!
+  guardrail_note: String
+  next: String
+  ant: String
+  spy: String
+  reserve: String
+}
+
+type ScreenMetrics {
+  spot: Float
+  iv30: Float
+  rv30: Float
+  iv_rv_spread: Float
+  trend: String
+}
+
+type Veto {
+  ticker: String!
+  sector: String!
+  code: String!
+  reasons: [String!]!
+  metrics: ScreenMetrics!
+}
+
+type Event {
+  ticker: String!
+  date: String!
+  kind: String!
+  source: String
+}
+
+type Lesson {
+  id: String!
+  date: String!
+  seats: [String!]!
+  lesson: String!
+  evidence: String!
+  enforced_by: String
+}
+
+type Query {
+  day(date: String): Day
+  candidates(date: String, ticker: String): [Candidate!]!
+  lessons(seat: String, enforced_by_code: Boolean = false): [Lesson!]!
+  vetoes(date: String, ticker: String): [Veto!]!
+  closed(last: Int = 10, ticker: String): [ClosedTrade!]!
+  events(ticker: String): [Event!]!
 }
 
 type SeatTask {

@@ -24,7 +24,7 @@ It trades on Alpaca's **paper** account only: the code refuses every other host.
 
 ## Run it
 
-Trading needs only Python 3.12+. Development also needs `pip install -r requirements-dev.txt` and `git config core.hooksPath .githooks`.
+Trading needs only Python 3.12+. Queries and development also need `pip install -r requirements-dev.txt` and `git config core.hooksPath .githooks`.
 
 ```
 python3 ops/gate.py                  # contract, lint, types, policy, secrets, tests

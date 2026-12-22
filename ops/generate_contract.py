@@ -38,13 +38,13 @@ def field_line(field: gql.FieldDefinitionNode) -> str:
 
 
 def generate(schema_text: str) -> str:
-    gql.build_schema(schema_text + "\ntype Query { unused: Boolean }")
+    gql.build_schema(schema_text)
     blocks = [HEADER.rstrip()]
     for node in gql.parse(schema_text).definitions:
         if isinstance(node, gql.EnumTypeDefinitionNode):
             values = ", ".join(f'"{v.name.value}"' for v in node.values)
             blocks.append(f"type {node.name.value} = Literal[{values}]")
-        elif isinstance(node, gql.ObjectTypeDefinitionNode):
+        elif isinstance(node, gql.ObjectTypeDefinitionNode) and node.name.value != "Query":
             blocks.append("\n".join([f"class {node.name.value}(TypedDict):", *map(field_line, node.fields)]))
     return "\n\n\n".join(blocks) + "\n"
 

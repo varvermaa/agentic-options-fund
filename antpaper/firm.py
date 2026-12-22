@@ -79,7 +79,7 @@ SEATS: Final[Mapping[str, Seat]] = {
         ("ops/sheet.py", "ops/fund_report.py", "ops/dashboard_data.py", "ops/dashboard_docs.py"),
         tuple(f"mcp__Google_Sheets__{t}" for t in ("get_values", "get_spreadsheet", "update_values", "update_formulas", "update_spreadsheet")),
     ),
-    "data-engineer": Seat("Market-data capture, quality, latency and backups", ("antpaper/alpaca.py", "antpaper/data.py", "ops/market.py", "antpaper/__init__.py",
+    "data-engineer": Seat("Market-data capture, quality, latency and backups", ("antpaper/alpaca.py", "antpaper/data.py", "ops/market.py", "ops/query.py", "antpaper/__init__.py",
                                                                                         "ops/pipeline.py", "pack.py")),
     "data-scientist": Seat("Designs and judges experiments on the target metrics", ("ops/experiment.py", "ops/metrics.py", "ops/results.py")),
 }

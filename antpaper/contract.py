@@ -116,6 +116,53 @@ class Spread(TypedDict):
 class ClosedTrade(TypedDict):
     scenario: str
     pnl: float
+    date: NotRequired[str | None]
+    ticker: NotRequired[str | None]
+    rule: NotRequired[ExitRule | None]
+    contracts: NotRequired[int | None]
+
+
+class Day(TypedDict):
+    screened: bool
+    debriefed: bool
+    actions: list[str]
+    guardrail_note: NotRequired[str | None]
+    next: NotRequired[str | None]
+    ant: NotRequired[str | None]
+    spy: NotRequired[str | None]
+    reserve: NotRequired[str | None]
+
+
+class ScreenMetrics(TypedDict):
+    spot: NotRequired[float | None]
+    iv30: NotRequired[float | None]
+    rv30: NotRequired[float | None]
+    iv_rv_spread: NotRequired[float | None]
+    trend: NotRequired[str | None]
+
+
+class Veto(TypedDict):
+    ticker: str
+    sector: str
+    code: str
+    reasons: list[str]
+    metrics: ScreenMetrics
+
+
+class Event(TypedDict):
+    ticker: str
+    date: str
+    kind: str
+    source: NotRequired[str | None]
+
+
+class Lesson(TypedDict):
+    id: str
+    date: str
+    seats: list[str]
+    lesson: str
+    evidence: str
+    enforced_by: NotRequired[str | None]
 
 
 class SeatTask(TypedDict):

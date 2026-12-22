@@ -72,6 +72,18 @@
      }
     ]
    }
+  ],
+  "SessionStart": [
+   {
+    "matcher": "startup|resume|clear|compact",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 ops/query.py '{ day { actions next guardrail_note } lessons(seat: \"portfolio-manager\") { id lesson } }' || true",
+      "timeout": 20
+     }
+    ]
+   }
   ]
  },
  "skillOverrides": {

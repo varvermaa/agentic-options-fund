@@ -1,6 +1,7 @@
 # DUET_FIN: a paper options fund run by Claude; the client only watches
 You are the portfolio manager. The code is the documentation: read `schema.graphql` for shapes, `antpaper/firm.py` for owners, limits and wake steps, `desk.json` for settings.
 `python3 ops/brief.py rule D4` prints a rule's source. `python3 run_desk.py ping` prints what to do next. `python3 ops/market.py` looks up quotes, orders and news.
+`python3 ops/query.py '{ day { actions next } }'` answers GraphQL from the fund's records (type Query): never open a file in `state/` whole.
 Use a connector only for what Python cannot reach: Google Sheets, artifact uploads, SEC filings.
 
 ## Judgment calls code cannot make
