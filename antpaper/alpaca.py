@@ -3,6 +3,7 @@ import contextlib
 import datetime as dt
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -11,11 +12,15 @@ import urllib.request
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .data import OCC
+from .firm import COST_FUND
+
 TRADE = "https://paper-api.alpaca.markets"
 DATA = "https://data.alpaca.markets"
 ET = ZoneInfo("America/New_York")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLACEHOLDER_THE_PROXY_REPLACES = "proxy-injected"
+ASSET_ID = re.compile(r"[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}", re.IGNORECASE)
 
 
 class AlpacaError(Exception):
@@ -53,12 +58,35 @@ def request(method: str, url: str, params: dict[str, Any] | None = None, body: d
     return out
 
 
+def refuse_to_sell_the_cost_fund(method: str, url: str, body: dict[str, Any] | None) -> None:
+    """SGOV is money already spent; an asset id could name it, so only option positions may be closed by path."""
+    parts = [p for p in urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/") if p]
+    closes_positions = method.upper() == "DELETE" and parts[:2] == ["v2", "positions"]
+    if closes_positions and not (len(parts) == 3 and OCC.match(parts[2])):
+        raise ValueError(f"refusing {method} /{'/'.join(parts)}: it could sell {COST_FUND}, money already spent on operating costs")
+    if method.upper() == "POST" and parts == ["v2", "orders"] and body:
+        for order in (body, *(body.get("legs") or [])):
+            symbol = str(order.get("symbol") or "").strip()
+            sells = str(order.get("side") or body.get("side") or "").lower() == "sell"
+            if sells and (symbol.upper() == COST_FUND or ASSET_ID.fullmatch(symbol)):
+                raise ValueError(f"refusing to sell {symbol}: {COST_FUND} is money already spent on operating costs")
+
+
+def refuse_changes_from_a_development_copy(method: str, host: str) -> None:
+    """A git worktree shares the live paper account, so only the live checkout may change broker orders."""
+    is_git_worktree = os.path.isfile(os.path.join(HERE, ".git"))
+    if is_git_worktree and method.upper() != "GET" and host == urllib.parse.urlsplit(TRADE).netloc:
+        raise ValueError(f"refusing {method} on {host}: this is a development copy, and only the live checkout may change broker orders")
+
+
 def _request(method: str, url: str, params: dict[str, Any] | None, body: dict[str, Any] | None,
              state_dir: str | None, timeout: float, retries: int, tries: list[int]) -> Any:
     host = url.split("/")[2]
     paper_only_hard_limit_hosts = ("paper-api.alpaca.markets", "data.alpaca.markets")
     if host not in paper_only_hard_limit_hosts:
         raise ValueError(f"refusing to call {host}: only the paper trading and data hosts are allowed")
+    refuse_to_sell_the_cost_fund(method, url, body)
+    refuse_changes_from_a_development_copy(method, host)
     if params:
         url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
     headers = {"APCA-API-KEY-ID": _key_id(state_dir),

@@ -212,8 +212,16 @@ def earned_risk_frac(trades: list[ClosedTrade], key: str, cfg: dict[str, Any]) -
     return frac, f"{key}: {len(own)} closed trade(s), tier {tier}, risk {frac * 100:.1f}% of equity (cap {client_hard_cap * 100:.0f}%)"
 
 
+def heat_cap(equity: float, spendable: float, cfg: dict[str, Any]) -> tuple[float, str]:
+    """Portfolio heat limit in dollars and its name: the client's share of equity, never more than spendable capital."""
+    client_cap = cfg["max_heat_frac"] * equity
+    if spendable < client_cap:
+        return spendable, "spendable capital"
+    return client_cap, f"{cfg['max_heat_frac']:.0%} cap"
+
+
 def gate(d: Any, candidates: list[Candidate], open_spreads: list[OpenRisk], equity: float, cfg: dict[str, Any],
-         trades: list[ClosedTrade] | None = None) -> tuple[bool, list[str], int]:
+         trades: list[ClosedTrade] | None = None, spendable: float = math.inf) -> tuple[bool, list[str], int]:
     """Hard guardrails. Returns (ok, reasons, contracts)."""
     errs = validate(d)
     if errs:
@@ -234,19 +242,20 @@ def gate(d: Any, candidates: list[Candidate], open_spreads: list[OpenRisk], equi
     if same >= cfg["max_positions_per_sector"]:
         reasons.append(f"sector {c['sector']} already has {same} open position(s)")
     frac, tier_note = earned_risk_frac(trades or [], scenario_key(c), cfg)
-    cap = frac * equity
+    cap, cap_name = (spendable, "spendable capital") if spendable < frac * equity else (frac * equity, "earned cap")
     n = int(cap // c["max_loss_per_contract"])
     if n < 1:
-        reasons.append(f"one contract risks ${c['max_loss_per_contract']:,.0f} > earned cap ${cap:,.0f} ({tier_note})")
+        reasons.append(f"one contract risks ${c['max_loss_per_contract']:,.0f} > {cap_name} ${cap:,.0f} ({tier_note})")
     heat = sum(s["max_loss"] for s in open_spreads)
-    if n >= 1 and heat + n * c["max_loss_per_contract"] > cfg["max_heat_frac"] * equity:
-        n = int((cfg["max_heat_frac"] * equity - heat) // c["max_loss_per_contract"])
+    total_cap, total_cap_name = heat_cap(equity, spendable, cfg)
+    if n >= 1 and heat + n * c["max_loss_per_contract"] > total_cap:
+        n = int((total_cap - heat) // c["max_loss_per_contract"])
         if n < 1:
-            reasons.append(f"portfolio heat ${heat:,.0f} leaves no room under the 10% cap ${cfg['max_heat_frac'] * equity:,.0f}")
+            reasons.append(f"portfolio heat ${heat:,.0f} leaves no room under the {total_cap_name} ${total_cap:,.0f}")
     if reasons:
         return False, reasons, 0
-    return True, [f"{n} contract(s): max loss ${n * c['max_loss_per_contract']:,.0f} <= earned cap ${cap:,.0f} [{tier_note}]; "
-                  f"heat after ${heat + n * c['max_loss_per_contract']:,.0f} <= ${cfg['max_heat_frac'] * equity:,.0f}"], n
+    return True, [f"{n} contract(s): max loss ${n * c['max_loss_per_contract']:,.0f} <= {cap_name} ${cap:,.0f} [{tier_note}]; "
+                  f"heat after ${heat + n * c['max_loss_per_contract']:,.0f} <= ${total_cap:,.0f}"], n
 
 
 def spreads_from_positions(positions: list[dict[str, Any]], cfg: dict[str, Any]) -> tuple[list[Spread], list[str]]:

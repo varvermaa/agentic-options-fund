@@ -1,5 +1,6 @@
 """One end-to-end test per criterion in tests/acceptance.json, run through the command line against the fake exchange."""
 
+import datetime as dt
 import json
 import math
 import re
@@ -10,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from tests.e2e.world import DAYS_TO_EXPIRY, ROOT, Result, World, closes, occ
+from tests.e2e.world import DAYS_TO_EXPIRY, ROOT, TODAY, Result, World, closes, occ
 
 CRITERIA = {c["id"] for c in json.loads((ROOT / "tests/acceptance.json").read_text())}
 COVERED: set[str] = set()
@@ -238,6 +239,132 @@ def test_order_tools_are_denied_to_every_agent(tool: str) -> None:
     denied = json.loads((ROOT / ".claude/settings.json").read_text())["permissions"]["deny"]
     assert f"mcp__Alpaca_Paper_Trading__{tool}" in denied
     assert not [p.name for p in Path(ROOT / ".claude/agents").glob("*.md") if re.search(rf"\b\w*{tool}\b", p.read_text())]
+
+
+def week_id(date: dt.date) -> str:
+    return f"opcost-{date:%G-W%V}"
+
+
+def past_payment(date: dt.date, status: str, filled: str) -> dict[str, Any]:
+    return {"id": status, "symbol": "SGOV", "side": "buy", "notional": "10000", "status": status, "filled_qty": filled, "legs": [], "client_order_id": week_id(date)}
+
+
+@covers("AC26")
+def test_the_weekly_cost_is_paid_before_anything_is_opened(world: World) -> None:
+    world.list_ticker("SPY")
+    assert "SPY" in candidates(world.ping())
+    world.decide("SPY")
+    first, *later = world.book["orders"]
+    assert (first["symbol"], first["side"], float(first["notional"]), first["client_order_id"]) == ("SGOV", "buy", 10000, week_id(TODAY))
+    assert later and world.desk_orders() and len(world.cost_payments()) == 1
+
+
+@covers("AC27")
+def test_the_cost_is_paid_once_a_week(world: World) -> None:
+    world.book["orders"].append(past_payment(TODAY - dt.timedelta(days=7), "filled", "100"))
+    assert [world.run("allocate.py").code for _ in range(3)] == [0, 0, 0]
+    assert len(world.cost_payments()) == 2 and float(world.book["account"]["cash"]) == 65000
+
+
+@covers("AC27")
+def test_a_payment_that_died_unfilled_is_sent_again(world: World) -> None:
+    world.book["orders"].append(past_payment(TODAY, "canceled", "0"))
+    world.run("allocate.py")
+    ids = [o["client_order_id"] for o in world.cost_payments()]
+    assert len(set(ids)) == 2 and ids[1].startswith(week_id(TODAY))
+
+
+@covers("AC26")
+def test_a_rehearsal_pays_nothing(world: World) -> None:
+    world.run("allocate.py", "--dry-run")
+    assert not world.cost_payments()
+
+
+@covers("AC28")
+@pytest.mark.parametrize(("t_bills", "contracts", "over_cap"), [(25000, 24, False), (25000, 27, True), (95000, 12, False), (95000, 13, True)])
+def test_risk_cap_stays_in_dollars_but_never_exceeds_spendable(world: World, t_bills: float, contracts: int, over_cap: bool) -> None:
+    world.set_minutes_to_close(MIDDAY)
+    world.set_money(t_bills, 100000 - t_bills)
+    world.hold_spread("QQQ", close_cost=0.8, contracts=contracts)
+    assert ("ALARM" in world.ping().reasons) == over_cap
+
+
+@covers("AC28")
+def test_a_new_trade_must_fit_in_spendable_capital(world: World) -> None:
+    world.closed_trades(50, 50, 50, 50, 50, -30)
+    world.set_money(88000, 12000)
+    world.list_ticker("SPY")
+    assert candidates(world.ping())["SPY"]["max_contracts"] == 4
+
+
+@covers("AC29")
+@pytest.mark.parametrize(("t_bills", "cash", "allowed"), [(25000, 75000, 40000), (25000, 3000, 3000), (98000, 40000, 2000), (99999, -50, 0)])
+def test_a_sleeve_never_spends_more_than_spendable_or_real_cash(world: World, t_bills: float, cash: float, allowed: float) -> None:
+    world.set_money(t_bills, cash)
+    printed = world.run("-c", "import run_daily\nprint(run_daily.live_cash(40000.0))").text
+    assert float(printed) == max(allowed, 0)
+
+
+@covers("AC30")
+@pytest.mark.parametrize(
+    "call",
+    ["'POST', T + '/v2/orders', body={'symbol': 'SGOV', 'qty': '1', 'side': 'sell'}", "'POST', T + '/v2/orders', body={'symbol': 'sgov', 'qty': '1', 'side': 'SELL'}",
+     "'POST', T + '/v2/orders', body={'legs': [{'symbol': 'SGOV', 'side': 'sell'}]}", "'DELETE', T + '/v2/positions/SGOV'", "'DELETE', T + '/v2/positions/sgov?qty=1'",
+     "'DELETE', T + '/v2/positions/3f1c2e6a-0000-4000-8000-000000000000'", "'DELETE', T + '/v2/positions'", "'DELETE', T + '/v2/positions/'"],
+)
+def test_t_bills_cannot_be_taken_out(world: World, call: str) -> None:
+    attempt = f"from antpaper import alpaca\nT = alpaca.TRADE\ntry:\n    alpaca.request({call})\n    print('SENT')\nexcept ValueError as e:\n    print(e)"
+    result = world.run("-c", attempt)
+    assert "refusing" in result.text and "SENT" not in result.text and not world.book["orders"]
+
+
+@covers("AC31")
+def test_a_fund_that_cannot_pay_is_bankrupt_but_still_exits(world: World) -> None:
+    world.list_ticker("SPY")
+    world.set_money(92000, 8000)
+    halts = [world.folder / place / "HALT" for place in ("state/desk", "state", "state/SPY")]
+    for halt in halts[1:]:
+        halt.unlink()
+    result = world.ping()
+    assert "ALARM" in result.reasons and "bankrupt" in result.text.lower()
+    assert not candidates(result) and not world.book["orders"] and all(halt.exists() for halt in halts)
+    world.hold_spread("QQQ", close_cost=0.4)
+    assert "EXIT" in world.ping().reasons and len(world.desk_orders("DESK-X-")) == 1
+
+
+@covers("AC32")
+def test_the_cost_is_never_paid_on_margin(world: World) -> None:
+    world.list_ticker("SPY")
+    world.set_money(25000, 9000)
+    result = world.ping()
+    assert "ALARM" in result.reasons and "unpaid" in result.text.lower() and not candidates(result)
+    assert "NO TRADE" in world.decide("SPY").text and not world.book["orders"]
+    assert not (world.folder / "state/desk/HALT").exists()
+
+
+@covers("AC33")
+def test_the_debrief_shows_what_is_left(world: World) -> None:
+    text = next(line for line in world.ping().text.splitlines() if line.startswith("  debrief: "))
+    assert len(text.split(" | ")) == 3
+    assert all(figure in text for figure in ("$65,000", "$35,000", "6 more weekly"))
+
+
+@covers("AC34")
+@pytest.mark.parametrize("development_copy", [True, False])
+@pytest.mark.parametrize("call", ["'POST', T + '/v2/orders', body={'symbol': 'SPY', 'qty': '1', 'side': 'buy'}", "'PATCH', T + '/v2/orders/order-0', body={'limit_price': '1'}",
+                                  "'DELETE', T + '/v2/orders/order-0'"])
+def test_only_the_live_checkout_can_change_orders(world: World, call: str, development_copy: bool) -> None:
+    git = world.folder / ".git"
+    if development_copy:
+        git.write_text("gitdir: /somewhere/.git/worktrees/copy")
+    else:
+        git.mkdir()
+    world.book["orders"] = [{"id": "order-0", "status": "new", "qty": "1", "legs": [], "client_order_id": "x"}]
+    read_first = "from antpaper import alpaca\nT = alpaca.TRADE\nalpaca.request('GET', T + '/v2/account')\n"
+    attempt = f"{read_first}try:\n    alpaca.request({call})\n    print('SENT')\nexcept ValueError as e:\n    print(e)"
+    before = [dict(o) for o in world.book["orders"]]
+    result = world.run("-c", attempt)
+    assert ("refusing" in result.text and "development copy" in result.text and world.book["orders"] == before) if development_copy else "SENT" in result.text
 
 
 def test_a_trade_from_screen_to_profit(world: World) -> None:

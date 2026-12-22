@@ -16,8 +16,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
 from antpaper import alpaca, events, vrp
 from antpaper.contract import OpenRisk
+from antpaper.firm import MAX_FUND_LOSS_AT_RISK, costs_paid, spendable
 
-FUND_MAX_LOSS, RESERVE = 15000, 25000
 SECRET = re.compile(r"(?i)secret[\w\"' -]*[:=]\s*[\"']?[A-Za-z0-9/+]{38,}")
 
 
@@ -35,7 +35,8 @@ def run(positions: list[dict[str, Any]], risk_rows: list[OpenRisk], equity: floa
     spreads, alarms = vrp.spreads_from_positions(positions, cfg)
     out.append((not alarms, "defined risk: " + ("; ".join(alarms) or f"{len(spreads)} spread(s), every short leg covered")))
     risk = sum(r["max_loss"] for r in risk_rows)
-    out.append((risk <= min(FUND_MAX_LOSS, cfg["max_heat_frac"] * equity), f"open max loss ${risk:,.0f}"))
+    capital_left = spendable(equity, positions)
+    out.append((risk <= min(MAX_FUND_LOSS_AT_RISK, cfg["max_heat_frac"] * equity, capital_left), f"open max loss ${risk:,.0f}"))
     late = [s["ticker"] for s in spreads if (dt.date.fromisoformat(s["expiry"]) - today).days <= cfg["exit_dte"]]
     out.append((not late, "no spread left open at 7 days to expiry" if not late else f"still open at 7 days or less to expiry: {late}"))
     cal = events.load()
@@ -50,8 +51,7 @@ def run(positions: list[dict[str, Any]], risk_rows: list[OpenRisk], equity: floa
         except (OSError, ValueError):
             b = {}
         out.append((bool(b.get("ok")), f"{p} matches the broker" if b.get("ok") else f"{p} does not match the broker: {str(b)[:120]}"))
-    sgov = sum(float(p["market_value"]) for p in positions if p["symbol"] == "SGOV")
-    out.append((abs(sgov - RESERVE) <= 0.05 * RESERVE, f"reserve ${sgov:,.0f} in SGOV"))
+    out.append((capital_left > 0, f"operating costs paid ${costs_paid(positions):,.0f}; spendable ${capital_left:,.0f}"))
     out.append(secrets())
     return out
 

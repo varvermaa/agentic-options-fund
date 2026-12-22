@@ -1,6 +1,6 @@
 """Who owns what, what the client locked, and what each wake reason needs: the facts agents and code share."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, Final, Literal, NamedTuple
 
@@ -9,7 +9,8 @@ type Model = Literal["haiku", "sonnet", "opus"]
 SHEET_ID: Final = "1g5uiPmob7Sd2bCi6PYdf2kkAolEgbi0UH1DXwH1gVRU"
 BACKUP_ARTIFACT: Final = "e92b84c5-0a18-4361-b898-9f42fa5f5e1d"
 MAX_FUND_LOSS_AT_RISK: Final = 15_000
-RESERVE_TARGET: Final = 25_000
+WEEKLY_OPERATING_COST: Final = 10_000
+COST_FUND: Final = "SGOV"
 
 LIMITS_ONLY_THE_CLIENT_CHANGES: Final[Mapping[str, Any]] = {
     "risk_per_trade_frac": 0.1,
@@ -29,6 +30,15 @@ LIMITS_ONLY_THE_CLIENT_CHANGES: Final[Mapping[str, Any]] = {
         "demote_window": 5,
     },
 }
+
+
+def costs_paid(positions: Iterable[Mapping[str, Any]]) -> float:
+    """Every dollar of T-bills is money already spent; only the client can release it."""
+    return sum(float(p["market_value"]) for p in positions if p["symbol"] == COST_FUND)
+
+
+def spendable(equity: float, positions: Iterable[Mapping[str, Any]]) -> float:
+    return equity - costs_paid(positions)
 
 
 def changed_client_limits(desk_settings: Mapping[str, Any]) -> list[str]:
@@ -114,6 +124,7 @@ RULES: Final[Mapping[str, str]] = {
     "D7": "antpaper/vrp.py:exit_signal",
     "D8": "antpaper/events.py:check",
     "H1": "antpaper/alpaca.py:_request",
+    "H9": "antpaper/firm.py:spendable",
 }
 
 

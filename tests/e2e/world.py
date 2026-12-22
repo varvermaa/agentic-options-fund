@@ -106,6 +106,13 @@ class World:
         self.quote(short, round(close_cost + 0.49, 2), round(close_cost + 0.51, 2))
         self.quote(long, 0.49, 0.51)
 
+    def set_money(self, t_bills: float, cash: float) -> None:
+        self.book["positions"][0]["market_value"] = str(t_bills)
+        self.book["account"].update(cash=str(cash), buying_power=str(2 * cash))
+
+    def cost_payments(self) -> list[dict[str, Any]]:
+        return [o for o in self.book["orders"] if o.get("symbol") == "SGOV"]
+
     def halt(self) -> None:
         path = self.folder / "state/desk/HALT"
         path.parent.mkdir(parents=True, exist_ok=True)

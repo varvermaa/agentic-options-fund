@@ -41,6 +41,16 @@ def fill(book: dict[str, Any], order: dict[str, Any]) -> None:
         add_position(book, leg["symbol"], SIGN[leg["side"]] * int(order["qty"]), float(leg["filled_avg_price"]))
 
 
+def fill_stock_by_dollars(book: dict[str, Any], order: dict[str, Any]) -> None:
+    dollars, price = float(order["notional"]), book["tickers"][order["symbol"]]["trade"]["p"]
+    held = next(p for p in book["positions"] if p["symbol"] == order["symbol"])
+    held["qty"] = str(float(held["qty"]) + dollars / price)
+    held["market_value"] = str(float(held["market_value"]) + dollars)
+    for money in ("cash", "buying_power"):
+        book["account"][money] = str(float(book["account"][money]) - dollars)
+    order.update(status="filled", filled_qty=str(dollars / price), filled_avg_price=str(price))
+
+
 def new_order(book: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
     order = {"legs": [], "filled_avg_price": None, "filled_qty": "0", **body, "id": f"order-{len(book['orders'])}", "status": "new"}
     book["orders"].append(order)
@@ -58,8 +68,8 @@ def orders_route(book: dict[str, Any], method: str, order_id: str, body: dict[st
         return new_order(book, {**{k: order[k] for k in ("qty", "legs", "client_order_id")}, **body})
     if method == "DELETE":
         order["status"] = "canceled" if order["status"] == "new" else order["status"]
-    elif order["status"] == "new" and book["orders_fill"] and order["legs"]:
-        fill(book, order)
+    elif order["status"] == "new" and book["orders_fill"]:
+        (fill if order["legs"] else fill_stock_by_dollars)(book, order)
     return order
 
 

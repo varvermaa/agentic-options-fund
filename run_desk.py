@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "ops"))
 from antpaper import alpaca, events, execute, vrp
 from antpaper.contract import Candidate, ClosedTrade, Decision, OpenRisk, Quote, Spread
-from antpaper.firm import WAKE_STEPS
+from antpaper.firm import WAKE_STEPS, WEEKLY_OPERATING_COST, costs_paid, spendable
 from ops import metrics
 
 ET = ZoneInfo("America/New_York")
@@ -33,7 +33,8 @@ LIVE_TEST = ("new", "accepted", "pending_new", "partially_filled", "filled")
 FAST_GZIP_LEVEL = 6
 CANDIDATE_KEYS_IN_WAKE: Final = ("ticker", "strategy", "expiration", "short_strike", "long_strike", "credit_limit", "max_loss_per_contract",
                                  "max_contracts", "short_delta", "iv_rv_spread", "breakeven", "look_up")
-SLEEVE_AND_RESERVE_RUNS = (["run_daily.py", "--sleeve", "ANT"], ["run_daily.py", "--sleeve", "SPY"], ["allocate.py"])
+OPERATING_COST_RUN = ["allocate.py"]
+COST_THEN_SLEEVE_RUNS = (OPERATING_COST_RUN, ["run_daily.py", "--sleeve", "ANT"], ["run_daily.py", "--sleeve", "SPY"])
 
 
 def cfg_load() -> dict[str, Any]:
@@ -311,7 +312,7 @@ def metrics_for_data_error_which_vetoes(name: str, sector: str, error: Exception
     return {"ticker": name, "sector": sector, "reasons": [f"data error: {error}"]}
 
 
-def screen_all(cfg: dict[str, Any], today: dt.date, equity: float, spreads: list[Spread],
+def screen_all(cfg: dict[str, Any], today: dt.date, equity: float, spreads: list[Spread], capital_left: float,
                dry: bool) -> tuple[list[Candidate], list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """Fetch and screen each universe ticker, then pre-gate: (candidates, python vetoes, metrics by ticker)."""
     cands: list[Candidate] = []
@@ -339,7 +340,7 @@ def screen_all(cfg: dict[str, Any], today: dt.date, equity: float, spreads: list
             probe: Decision = {"ticker": c["ticker"], "strategy": c["strategy"], "expiration": c["expiration"], "short_strike": c["short_strike"],
                      "long_strike": c["long_strike"], "decision": "APPROVE", "confidence_score": 0, "binary_catalyst_detected": False,
                      "sector": c["sector"], "veto_reasons": [], "concise_rationale": "pre-gate"}
-            ok, why, n = vrp.gate(probe, [c], risk_rows, equity, cfg, closed_trades())
+            ok, why, n = vrp.gate(probe, [c], risk_rows, equity, cfg, closed_trades(), capital_left)
             blocked, unknown = events.check(c["ticker"], c["expiration"], today, events.load(), len(risk_rows))
             if ok and blocked:
                 ok, why = False, blocked
@@ -366,13 +367,16 @@ def tbill_frac(today: dt.date) -> float:
     return round(fund_report.tbill_pct(today) / 100, 5)
 
 
-def debrief(today: dt.date, acct: dict[str, Any], day: dict[str, Any], queue: bool = True) -> list[str]:
+def debrief(today: dt.date, acct: dict[str, Any], positions: list[dict[str, Any]], day: dict[str, Any], queue: bool = True) -> list[str]:
     eq = float(acct["equity"])
     last = float(acct.get("last_equity") or eq)
     since = (eq / START_EQUITY - 1) * 100
     tb = tbill_frac(today) * 100
     acts = day["actions"] or ["no trade"]
-    lines = [f"Fund ${eq:,.0f}: today {((eq / last - 1) * 100):+.2f}%, since start {since:+.2f}% (T-bills {tb:+.2f}%).",
+    capital_left = spendable(eq, positions)
+    weeks_left = max(0, int(capital_left // WEEKLY_OPERATING_COST))
+    money = f"Spendable ${capital_left:,.0f}; T-bill costs ${costs_paid(positions):,.0f}; {weeks_left} more weekly payments."
+    lines = [f"Fund ${eq:,.0f}: today {((eq / last - 1) * 100):+.2f}%, since start {since:+.2f}% (T-bills {tb:+.2f}%). {money}",
              "Desk: " + "; ".join(acts) + ".",
              day.get("next") or "Next: hourly pings watch exits and the 7-DTE rule; default is cash."]
     if day.get("guardrail_note"):
@@ -392,11 +396,13 @@ def halt_on_drawdown(equity: float, now: dt.datetime, wake: list[str], notes: li
         notes.append(f"fund ${equity:,.0f} is 15% below ${START_EQUITY:,.0f}: all new entries halted")
 
 
-def heat_with_cap_alarm(spreads: list[Spread], cfg: dict[str, Any], equity: float, wake: list[str], notes: list[str]) -> float:
+def heat_with_cap_alarm(spreads: list[Spread], cfg: dict[str, Any], equity: float, capital_left: float,
+                        wake: list[str], notes: list[str]) -> float:
     heat = sum(r["max_loss"] for r in open_risk_rows(spreads, cfg))
-    if heat > cfg["max_heat_frac"] * equity:
+    cap, cap_name = vrp.heat_cap(equity, capital_left, cfg)
+    if heat > cap:
         wake.append("ALARM")
-        notes.append(f"portfolio heat ${heat:,.0f} is over the 10% cap ${cfg['max_heat_frac'] * equity:,.0f}")
+        notes.append(f"portfolio heat ${heat:,.0f} is over the {cap_name} ${cap:,.0f}")
     return heat
 
 
@@ -417,13 +423,16 @@ def record_exit_actions(day: dict[str, Any], exits: list[dict[str, Any]]) -> Non
         day["actions"].append(f"{e['ticker']} closed ({e['rule']})" if e["status"] == "filled" else f"{e['ticker']} exit {e['rule']} unfilled")
 
 
-def run_sleeves_and_reserve_in_trade_window(day: dict[str, Any], wake: list[str], notes: list[str]) -> None:
-    for cmd in SLEEVE_AND_RESERVE_RUNS:
+def run_cost_then_sleeves_in_trade_window(day: dict[str, Any], wake: list[str], notes: list[str]) -> bool:
+    """True when this week's operating cost run succeeded."""
+    cost_paid = False
+    for cmd in COST_THEN_SLEEVE_RUNS:
         t0 = time.monotonic()
         try:
             r = subprocess.run([sys.executable, os.path.join(HERE, cmd[0])] + cmd[1:], capture_output=True, text=True, timeout=900)
             tag = {"ANT": "ant", "SPY": "spy"}.get(cmd[-1], "reserve")
             day[tag] = (r.stdout.strip().splitlines() or ["no output"])[-1][:120] if r.returncode == 0 else f"error exit {r.returncode}"
+            cost_paid = cost_paid or (cmd == OPERATING_COST_RUN and r.returncode == 0)
             metrics.log_session("execution-trader", " ".join(cmd), r.returncode == 0, time.monotonic() - t0, r.stderr.strip()[-160:] if r.returncode else "")
             if r.returncode:
                 wake.append("ALARM")
@@ -432,6 +441,7 @@ def run_sleeves_and_reserve_in_trade_window(day: dict[str, Any], wake: list[str]
             metrics.log_session("execution-trader", " ".join(cmd), False, time.monotonic() - t0, e)
             wake.append("ALARM")
             notes.append(f"{cmd[0]} error: {e}")
+    return cost_paid
 
 
 def failed_risk_checks(positions: list[dict[str, Any]], spreads: list[Spread], equity: float, cfg: dict[str, Any], today: dt.date) -> list[str]:
@@ -452,14 +462,14 @@ def dry_screen_report(cands: list[Candidate], vetoes: list[dict[str, Any]], seen
                                    for k, m in seen.items()}}, indent=1)
 
 
-def screen_for_entries(cfg: dict[str, Any], today: dt.date, equity: float, spreads: list[Spread], halted: bool, failed: list[str],
-                       day: dict[str, Any], dry: bool) -> list[Candidate]:
+def screen_for_entries(cfg: dict[str, Any], today: dt.date, equity: float, spreads: list[Spread], capital_left: float,
+                       halted: bool, failed: list[str], day: dict[str, Any], dry: bool) -> list[Candidate]:
     cands: list[Candidate] = []
     seen: dict[str, dict[str, Any]] = {}
     if halted or failed:
         vetoes = veto_whole_universe(cfg, "kill switch (HALT) is on" if halted else "a daily risk check failed")
     else:
-        cands, vetoes, seen = screen_all(cfg, today, equity, spreads, dry)
+        cands, vetoes, seen = screen_all(cfg, today, equity, spreads, capital_left, dry)
     if not dry:
         queue_vetoes(today, vetoes)
         day.update(screened=True, candidates=[c["short_symbol"] for c in cands])
@@ -502,7 +512,6 @@ def cmd_ping(a: argparse.Namespace) -> bool:
     if alarms:
         wake.append("ALARM")
         notes += alarms
-    heat = heat_with_cap_alarm(spreads, cfg, equity, wake, notes)
     window, _ = in_window(clock, cfg, now)
     exits = run_exits(spreads, cfg, today, a.dry) if clock.get("is_open") else []
     if exits:
@@ -513,16 +522,25 @@ def cmd_ping(a: argparse.Namespace) -> bool:
     record_exit_actions(day, exits)
     cands: list[Candidate] = []
     failed: list[str] = []
-    if (window or a.screen_now) and not day["screened"]:
-        if not a.dry:
-            run_sleeves_and_reserve_in_trade_window(day, wake, notes)
-            positions = alpaca.positions()
-            spreads, _ = managed_book(positions, cfg)
-        failed = failed_risk_checks(positions, spreads, equity, cfg, today)
-        if failed:
+    screening = (window or a.screen_now) and not day["screened"]
+    already_alarmed: list[str] = []
+    if screening and not a.dry:
+        if not run_cost_then_sleeves_in_trade_window(day, wake, notes):
+            already_alarmed = ["this week's operating cost is unpaid"]
+        acct = alpaca.account()
+        equity = float(acct["equity"])
+        positions = alpaca.positions()
+        spreads, _ = managed_book(positions, cfg)
+        halted = os.path.exists(os.path.join(STATE, "HALT"))
+    capital_left = spendable(equity, positions)
+    heat = heat_with_cap_alarm(spreads, cfg, equity, capital_left, wake, notes)
+    if screening:
+        failed_checks = failed_risk_checks(positions, spreads, equity, cfg, today)
+        if failed_checks:
             wake.append("ALARM")
-            notes += ["risk check FAIL, no new entries today: " + t for t in failed]
-        cands = screen_for_entries(cfg, today, equity, spreads, halted, failed, day, a.dry)
+            notes += ["risk check FAIL, no new entries today: " + t for t in failed_checks]
+        failed = already_alarmed + failed_checks
+        cands = screen_for_entries(cfg, today, equity, spreads, capital_left, halted, failed, day, a.dry)
         if cands:
             wake.append("CANDIDATES")
     if not a.dry:
@@ -547,7 +565,7 @@ def cmd_ping(a: argparse.Namespace) -> bool:
         return False
     print_wake_reasons(wake, notes, cands)
     if "DEBRIEF" in wake:
-        print("  debrief: " + " | ".join(debrief(today, acct, day, queue=not a.dry)))
+        print("  debrief: " + " | ".join(debrief(today, acct, positions, day, queue=not a.dry)))
         day["debriefed"] = True
         jsave(day_file(today), day)
     for reason in dict.fromkeys(wake):
@@ -623,9 +641,10 @@ def cmd_execute(a: argparse.Namespace) -> None:
     screen = jload(os.path.join(STATE, f"screen_{today:%Y%m%d}.json"), {"candidates": [], "metrics": {}})
     acct, clock = alpaca.account(), alpaca.clock()
     equity = float(acct["equity"])
-    spreads, _ = managed_book(alpaca.positions(), cfg)
+    positions = alpaca.positions()
+    spreads, _ = managed_book(positions, cfg)
     window, _ = in_window(clock, cfg, now)
-    ok, why, n = vrp.gate(d, screen["candidates"], open_risk_rows(spreads, cfg), equity, cfg, closed_trades())
+    ok, why, n = vrp.gate(d, screen["candidates"], open_risk_rows(spreads, cfg), equity, cfg, closed_trades(), spendable(equity, positions))
     m = screen["metrics"].get(d.get("ticker") if isinstance(d, dict) else "", {}) if isinstance(d, dict) else {}
     c = screened_candidate(screen["candidates"], d)
     if os.path.exists(os.path.join(STATE, "HALT")):
@@ -670,7 +689,7 @@ def cmd_execute(a: argparse.Namespace) -> None:
 def cmd_debrief(a: argparse.Namespace) -> None:
     today = dt.datetime.now(ET).date()
     day = day_load(today)
-    lines = debrief(today, alpaca.account(), day)
+    lines = debrief(today, alpaca.account(), alpaca.positions(), day)
     day["debriefed"] = True
     jsave(day_file(today), day)
     print("\n".join(lines))

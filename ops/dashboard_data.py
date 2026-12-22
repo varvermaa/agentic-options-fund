@@ -13,11 +13,11 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from antpaper import alpaca
+from antpaper.firm import COST_FUND, WEEKLY_OPERATING_COST, costs_paid, spendable
 
 ET = ZoneInfo("America/New_York")
 START_DATE, START_EQUITY, TBILL_RATE, TAX_RATE, FUND_RISK_LIMIT = dt.date(2026, 12, 21), 100000.0, 0.0435, 0.32, 15000.0
 SLEEVES = [("SPY", "state/SPY/state.json", 70000.0), ("ANT", "state/state.json", 5000.0)]
-RESERVE = ("SGOV", 25000.0)
 OUT = os.path.join(HERE, "out", "dashboard")
 
 
@@ -102,11 +102,12 @@ def build(account: dict[str, Any], history: dict[str, Any], positions: list[dict
                         "at_risk": round(sum(p["max_loss"] for p in b.get("positions") or []), 2),
                         "trades_closed": len(cl), "win_rate_pct": round(sum(c["won"] for c in cl) / len(cl) * 100, 1) if cl else None,
                         "last_action": last["action"] if last else "not started"})
-    sg = pos.get(RESERVE[0])
-    sg_val = float(sg["market_value"]) if sg else 0.0
+    sg = pos.get(COST_FUND)
+    sg_val = costs_paid(positions)
+    capital_left = spendable(eq_now, positions)
     res_rows = [json.loads(x) for x in open(os.path.join(HERE, "state/reserve/ledger.jsonl"))] \
         if os.path.exists(os.path.join(HERE, "state/reserve/ledger.jsonl")) else []
-    sleeves.append({"sleeve": "T-bill reserve", "what": "SGOV (0-3 month T-bill ETF)", "capital": RESERVE[1],
+    sleeves.append({"sleeve": "Operating costs", "what": "SGOV (0-3 month T-bill ETF): money spent, never sold", "capital": round(sg_val, 2),
                     "value": round(sg_val, 2), "pnl": round(float(sg["unrealized_pl"]), 2) if sg else 0.0,
                     "return_pct": round(float(sg["unrealized_plpc"]) * 100, 2) if sg else 0.0,
                     "open_positions": 1 if sg else 0, "at_risk": None, "trades_closed": None, "win_rate_pct": None,
@@ -127,6 +128,7 @@ def build(account: dict[str, Any], history: dict[str, Any], positions: list[dict
         "vs_tbill_pct": round(gain / START_EQUITY * 100 - tbill_pct(today), 3),
         "after_tax_pnl": round(gain * (1 - TAX_RATE) if gain > 0 else gain, 2),
         "at_risk_options": round(at_risk, 2), "risk_limit": FUND_RISK_LIMIT, "reserve_value": round(sg_val, 2),
+        "spendable": round(capital_left, 2), "weeks_left": max(0, int(capital_left // WEEKLY_OPERATING_COST)),
         "cash": round(float(account.get("cash") or 0), 2), "trades_closed": len(closed_all),
         "open_trades": sum(1 for t in trades if t["status"] == "open"),
         "win_rate_pct": round(wins / len(closed_all) * 100, 1) if closed_all else None,

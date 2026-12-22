@@ -21,10 +21,10 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 try:
-    from antpaper import alpaca, broker, data, execute, learner, strategy
+    from antpaper import alpaca, broker, data, execute, firm, learner, strategy
 except ImportError:
     package_missing_until_restore = None
-    alpaca = broker = data = execute = learner = strategy = package_missing_until_restore  # type: ignore[assignment]
+    alpaca = broker = data = execute = firm = learner = strategy = package_missing_until_restore  # type: ignore[assignment]
 
 if TYPE_CHECKING:
     from antpaper.contract import Option, Snapshot
@@ -173,7 +173,8 @@ def main() -> None:
         if live and done.get("arm"):
             learner.log_reward(a.state, snap_date.isoformat(), done["arm"], "live", done)
     eq_now = broker.equity(state, snap)
-    account = {"equity": eq_now, "cash": state["cash"], "open_positions": len(state["positions"])}
+    usable_cash = live_cash(state["cash"]) if use_orders else state["cash"]
+    account = {"equity": eq_now, "cash": usable_cash, "open_positions": len(state["positions"])}
     decision: dict[str, Any]
     new_entries_halted = os.path.exists(os.path.join(a.state, "HALT"))
     if new_entries_halted:
@@ -236,6 +237,13 @@ def main() -> None:
     jdump(state, state_path)
     write_outputs(state, snap, decision, mode, cfg, a.out)
     summary(state, snap, decision, mode, exits)
+
+
+def live_cash(ledger_cash: float) -> float:
+    """Cash a live order may use: the ledger's, capped by the account's cash and its spendable capital."""
+    account = alpaca.account()
+    capital_left = firm.spendable(float(account["equity"]), alpaca.positions())
+    return max(0.0, min(ledger_cash, float(account["cash"]), capital_left))
 
 
 def choose_arm(snap: Snapshot, hist: list[dict[str, Any]], account: dict[str, Any], today: dt.date, cfg: dict[str, Any], state_dir: str) -> dict[str, Any]:
