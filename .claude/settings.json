@@ -98,7 +98,38 @@
   ]
  },
  "skillOverrides": {
-  "update-config": "user-invocable-only"
+  "update-config": "user-invocable-only",
+  "session-start-hook": "user-invocable-only",
+  "dataviz": "user-invocable-only",
+  "keybindings-help": "user-invocable-only",
+  "fewer-permission-prompts": "user-invocable-only",
+  "loop": "user-invocable-only",
+  "claude-api": "user-invocable-only",
+  "run": "user-invocable-only",
+  "init": "user-invocable-only",
+  "anthropic-skills:android-widget-builder": "user-invocable-only",
+  "anthropic-skills:artifact-emulator": "user-invocable-only",
+  "anthropic-skills:built-in-browser": "user-invocable-only",
+  "anthropic-skills:chrome-browser": "user-invocable-only",
+  "anthropic-skills:computer-use": "user-invocable-only",
+  "anthropic-skills:deep-research": "user-invocable-only",
+  "anthropic-skills:docs": "user-invocable-only",
+  "anthropic-skills:docx": "user-invocable-only",
+  "anthropic-skills:import-memory": "user-invocable-only",
+  "anthropic-skills:iphone-widget-builder": "user-invocable-only",
+  "anthropic-skills:morning": "user-invocable-only",
+  "anthropic-skills:pdf": "user-invocable-only",
+  "anthropic-skills:pptx": "user-invocable-only",
+  "anthropic-skills:skill-creator": "user-invocable-only",
+  "anthropic-skills:xlsx": "user-invocable-only"
  },
- "autoCompactWindow": 150000
+ "autoCompactWindow": 150000,
+ "enabledPlugins": {
+  "equity-research@synced": false,
+  "airesearch@synced": false,
+  "pyvar-market-risk@synced": false,
+  "graphify@synced": false,
+  "recruiter-email-triage@synced": false,
+  "cc-plugin-plugin-authoring@builtin": false
+ }
 }
