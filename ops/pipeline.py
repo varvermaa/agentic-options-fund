@@ -43,7 +43,7 @@ def check(day, universe):
 
 
 def eod(day):
-    import checks
+    from ops import checks
     def sh(*c):
         r = subprocess.run(c, cwd=HERE, capture_output=True, text=True)
         print(("ok   " if r.returncode == 0 else "FAIL ") + " ".join(c)[:90] + ("" if r.returncode == 0 else "\n" + (r.stdout + r.stderr)[-800:]))

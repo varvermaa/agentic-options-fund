@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 try:
-    from antpaper import alpaca, broker, data, execute, learner, strategy  # noqa: E402
+    from antpaper import alpaca, broker, data, execute, learner, strategy
 except ImportError:  # empty folder: only --restore can run until the bundle rebuilds the package
     alpaca = broker = data = execute = learner = strategy = None
 

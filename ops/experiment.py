@@ -18,7 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
-from antpaper import alpaca, vrp  # noqa: E402
+from antpaper import alpaca, vrp
 
 REG, RAW = os.path.join(HERE, "ops", "experiments.json"), os.path.join(HERE, "state", "desk", "raw")
 LOCKED = {"risk_per_trade_frac", "max_heat_frac", "max_positions_per_sector", "earned_sizing", "exit_dte", "stop_loss_mult", "take_profit_frac",

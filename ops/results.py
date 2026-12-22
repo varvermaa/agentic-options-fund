@@ -12,7 +12,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
-import metrics  # noqa: E402
+from ops import metrics
 
 START_DAY, START_EQUITY = "2026-12-18", 100000.0   # last close before the first fill (2026-12-21)
 PING_TEXT = "DUET_FIN desk ping (paper only"
@@ -21,7 +21,6 @@ PRICES = {"opus": (4.0, 20.0, 0.20, 5.0, 8.0), "sonnet": (2.0, 10.0, 0.10, 2.5, 
 TABS = ["Strategy log", "Fund log", "Agent log", "Miss log", "Rule log", "Consistency log"]
 
 
-# ---------------------------------------------------------------- return and drawdown
 def fund_days():
     """One row per trading day since the start: date, fund value, lowest hourly check, SPY adjusted for dividends."""
     from antpaper import alpaca
@@ -69,7 +68,6 @@ def break_even_rate(cfg):
     return cfg["stop_loss_mult"] / (cfg["stop_loss_mult"] + cfg["take_profit_frac"])
 
 
-# ---------------------------------------------------------------- rule-following
 def audit(e, cfg, today):
     """Desk rules a filled trade broke, checked again from what was recorded at the fill (independent of the gate)."""
     bad = []
@@ -109,7 +107,6 @@ def rule_rows(cfg):
     return out
 
 
-# ---------------------------------------------------------------- agent consistency
 def answers():
     """Logged test answers with the right answer and the run number within that day."""
     key = json.load(open(os.path.join(HERE, "ops", "consistency_key.json")))
@@ -132,7 +129,6 @@ def consistency(rows):
     return out
 
 
-# ---------------------------------------------------------------- AI cost
 def message_cost(model, u):
     p = next((v for k, v in PRICES.items() if k in (model or "")), None)
     if p is None:
@@ -189,7 +185,6 @@ def daily_costs():
     return {d: v for d, v in keep.items() if d > START_DAY}
 
 
-# ---------------------------------------------------------------- report and sheet
 def cfg_load():
     return json.load(open(os.path.join(HERE, "desk.json")))
 

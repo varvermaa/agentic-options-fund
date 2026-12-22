@@ -8,7 +8,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import run_daily  # noqa: E402
+import run_daily
 
 os.chdir(HERE)
 files = list(run_daily.SOURCE_FILES) + ["pack.py", "CLAUDE.md", "APPENDIX.md"]

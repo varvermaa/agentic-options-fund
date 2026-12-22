@@ -14,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from antpaper import alpaca  # noqa: E402
+from antpaper import alpaca
 
 TARGET, SYMBOL = 25000.0, "SGOV"
 
@@ -29,7 +29,7 @@ def main(dry):
     price = (snap.get("latestTrade") or {}).get("p") or (snap.get("prevDailyBar") or {}).get("c")
     pending = sum(float(o.get("qty") or 0) for o in open_orders if o["side"] == "buy") * price
     gap = TARGET - held - pending
-    row = {"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "held": round(held, 2),
+    row = {"time": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "held": round(held, 2),
            "pending": round(pending, 2), "price": price, "target": TARGET}
     if gap > TARGET * 0.02:
         qty = int(gap // price)

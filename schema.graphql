@@ -1,0 +1,132 @@
+directive @range(min: Float!, max: Float!) on FIELD_DEFINITION
+
+scalar Json
+
+enum Right { P C }
+enum Strategy { BULL_PUT_SPREAD BEAR_CALL_SPREAD }
+enum Verdict { APPROVE VETO }
+enum ReplyStatus { done question blocked }
+enum ExitRule { TAKE_PROFIT STOP_LOSS DTE_EXIT }
+
+type Quote {
+  bid: Float!
+  ask: Float!
+}
+
+type Option {
+  symbol: String!
+  expiry: String!
+  right: Right!
+  strike: Float!
+  bid: Float!
+  ask: Float!
+  iv: Float
+  delta: Float
+}
+
+type Snapshot {
+  spot: Float!
+  asof: String
+  options: [Option!]!
+}
+
+type Candidate {
+  ticker: String!
+  sector: String!
+  strategy: Strategy!
+  expiration: String!
+  dte: Int!
+  short_strike: Float!
+  long_strike: Float!
+  short_symbol: String!
+  long_symbol: String!
+  short_delta: Float!
+  short_quote: [Float!]!
+  long_quote: [Float!]!
+  credit_mid: Float!
+  credit_limit: Float!
+  width: Float!
+  credit_frac: Float!
+  max_loss_per_contract: Float!
+  breakeven: Float!
+  pop_approx: Float!
+  short_vs_low20: Float
+  short_vs_high20: Float
+  iv30: Float!
+  rv30: Float!
+  iv_rv_spread: Float!
+  max_contracts: Int
+  look_up: [String!]
+  metrics: Json
+}
+
+type Decision {
+  ticker: String!
+  strategy: Strategy!
+  expiration: String!
+  short_strike: Float!
+  long_strike: Float!
+  decision: Verdict!
+  confidence_score: Float! @range(min: 0, max: 100)
+  binary_catalyst_detected: Boolean!
+  sector: String!
+  veto_reasons: [String!]!
+  concise_rationale: String!
+  strategy_id: String
+  strategy_name: String
+}
+
+type OpenRisk {
+  ticker: String!
+  sector: String!
+  max_loss: Float!
+  source: String
+}
+
+type Spread {
+  ticker: String!
+  sector: String!
+  expiry: String!
+  right: Right!
+  short_symbol: String!
+  long_symbol: String!
+  short_strike: Float!
+  long_strike: Float!
+  contracts: Int!
+  entry_credit: Float!
+  width: Float!
+  max_loss: Float!
+}
+
+type ClosedTrade {
+  scenario: String!
+  pnl: Float!
+}
+
+type SeatTask {
+  goal: String!
+  done_when: String!
+  answer: Json!
+  context: Json
+  limits: Json
+  scenario: String
+}
+
+type Evidence {
+  claim: String!
+  source: String!
+}
+
+type SeatReply {
+  id: String!
+  status: ReplyStatus!
+  evidence: [Evidence!]!
+  assumed: [String!]!
+  against: String!
+  answer: Json!
+  check: String!
+  confidence: Float! @range(min: 0, max: 100)
+  ask: [String!]
+  files_read: [String!]!
+  next_time: String!
+}

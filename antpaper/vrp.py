@@ -34,7 +34,6 @@ def parse_occ(sym):
             "strike": int(k) / 1000.0}
 
 
-# ---------------------------------------------------------------- volatility
 def realized_vol(closes, window):
     c = [x for x in closes if x and x > 0][-(window + 1):]
     if len(c) < window + 1:
@@ -86,7 +85,6 @@ def trend(closes, fast, slow, spot):
     return "mixed", f, s
 
 
-# ---------------------------------------------------------------- screener
 def leg_ok(q, cfg):
     m = mid(q)
     if m is None or q["bid"] < cfg["min_bid"]:
@@ -161,7 +159,6 @@ def screen(snap, closes, today, cfg, name):
     return metrics, cands
 
 
-# ---------------------------------------------------------------- decision schema and gate
 def validate(d):
     errs = []
     if not isinstance(d, dict):
@@ -188,7 +185,6 @@ def validate(d):
     return errs
 
 
-# ---------------------------------------------------------------- earned sizing
 def scenario_key(c):
     """Scenario a trade belongs to for sizing: structure and trend (e.g. BULL_PUT_SPREAD|up)."""
     return f"{c['strategy']}|{(c.get('metrics') or {}).get('trend', '?')}"
@@ -259,7 +255,6 @@ def gate(d, candidates, open_spreads, equity, cfg, trades=None):
                   f"heat after ${heat + n * c['max_loss_per_contract']:,.0f} <= ${cfg['max_heat_frac'] * equity:,.0f}"], n
 
 
-# ---------------------------------------------------------------- positions and exits
 def spreads_from_positions(positions, cfg):
     """Group the broker's option positions into spreads (one short + one long, same root, expiry and right).
     Returns (spreads, alarms). A short leg without its long leg is an alarm: risk is not defined."""

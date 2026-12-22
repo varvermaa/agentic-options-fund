@@ -1,0 +1,20 @@
+[tool.ruff]
+line-length = 180
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ANN", "ERA", "C4", "PIE", "RUF100"]
+ignore = ["ANN401", "E402", "E701", "E702", "E731", "E741"]
+
+[tool.mypy]
+python_version = "3.13"
+mypy_path = "$MYPY_CONFIG_FILE_DIR"
+explicit_package_bases = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_unused_ignores = true
+exclude = ["^out/", "^state/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

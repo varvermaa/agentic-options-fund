@@ -18,7 +18,8 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import alpaca, pricing as px  # noqa: E402
+from antpaper import alpaca
+from antpaper import pricing as px
 
 CACHE = os.path.join(HERE, "research", "cache")
 RF = 0.0435

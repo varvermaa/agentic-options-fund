@@ -47,7 +47,6 @@ def arm_cfg(cfg, arm):
     return c
 
 
-# ---------------------------------------------------------------- logs
 def _append(path, row):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a") as f:
@@ -82,7 +81,6 @@ def log_reward(state_dir, date, arm_id, source, closed):
     return row
 
 
-# ---------------------------------------------------------------- beliefs and choice
 def _posterior(rows, arm_id, mean0, var0, scenario=None):
     prec, num, n_live, n_shadow, pnl = 1 / var0, mean0 / var0, 0, 0, 0.0
     for r in rows:
@@ -139,7 +137,6 @@ def choose(feasible_ids, belief, seed_text):
     return pick, draws
 
 
-# ---------------------------------------------------------------- shadow books
 def run_shadows(state, snap, hist, today, cfg, state_dir, strategy, broker):
     """Advance every arm's shadow book one live day: exits first, then a possible entry."""
     books = state.setdefault("shadow_books", {})

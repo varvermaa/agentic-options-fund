@@ -16,8 +16,7 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(HERE, "ops")]
-import docs  # noqa: E402
-import metrics  # noqa: E402
+from ops import docs, metrics
 
 TALK = os.path.join(HERE, "state", "talk")
 ET = ZoneInfo("America/New_York")

@@ -321,7 +321,7 @@ def decide_exit(pos, snap, today, cfg):
     entry = pos["entry_per_share"]
     info = {"close_cost_per_share": round(cost, 4), "approx": approx, "dte": dte}
     if dte <= 0:
-        return True, ["R9", f"Expiry day: close at today's quotes instead of holding into the close."], info
+        return True, ["R9", "Expiry day: close at today's quotes instead of holding into the close."], info
     if entry > 0:  # credit trade: profit if cost to close < credit
         if cost >= entry * cfg["stop_loss_mult"]:
             return True, ["R10", f"Stop: costs ${cost:.2f} to close vs ${entry:.2f} credit (limit {cfg['stop_loss_mult']:.1f}x)."], info

@@ -11,7 +11,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import broker, data, pricing as px, strategy  # noqa: E402
+from antpaper import broker, data, strategy
+from antpaper import pricing as px
 
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 R = CFG["risk_free_rate"]
@@ -158,7 +159,6 @@ if __name__ == "__main__":
     print(f"{len(fns)} tests passed")
 
 
-# ---------------------------------------------------------------- R16 execution (Alpaca mocked)
 def test_price_ladder_rounds_toward_fill():
     from antpaper import execute
     cfg = json.load(open(os.path.join(HERE, "config.json")))
@@ -206,6 +206,7 @@ def test_execute_unfilled_cancels(monkeypatch):
 
 def test_alpaca_snapshot_parsing(monkeypatch):
     import datetime as dt
+
     from antpaper import alpaca
     cfg = json.load(open(os.path.join(HERE, "config.json")))
     snaps = {"ANT261231P00140000": {"latestQuote": {"bp": 2.1, "ap": 2.3, "t": "2026-12-21T20:39:59.123456789Z"},
@@ -282,8 +283,8 @@ def test_scenario_beliefs_and_retirement(tmp_path):
 
 
 def test_capability_ladder(tmp_path, monkeypatch):
-    import shutil
     import importlib.util
+    import shutil
     root = tmp_path / "fund"
     shutil.copytree(os.path.join(HERE, "ops"), root / "ops")
     shutil.copytree(os.path.join(HERE, ".claude"), root / ".claude")

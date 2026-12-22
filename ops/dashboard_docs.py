@@ -24,7 +24,7 @@ DATASETS = {
 
 
 def main(pairs):
-    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
     for p in pairs:
         k, url = p.split("=", 1)
         title, desc = DATASETS[k]

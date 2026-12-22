@@ -11,7 +11,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
-import metrics  # noqa: E402
+from ops import metrics
 
 AUTO = {"Decisions": "HWZ", "Orders & fills": "J", "Positions & exits": "RST", "Daily debrief": "CDF"}
 QUEUE = os.path.join(HERE, "state", "desk", "sheet_queue.jsonl")
@@ -49,7 +49,7 @@ def plan_queue(items, counters):
 
 def main(cmd):
     if cmd == "plan":
-        import results
+        from ops import results
         items = [json.loads(x) for x in open(QUEUE)] if os.path.exists(QUEUE) else []
         ups, counters = plan_queue(items, _load(F["rows"], None))
         new = results.sheet_rows()

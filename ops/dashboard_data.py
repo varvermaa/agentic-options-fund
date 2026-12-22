@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import alpaca  # noqa: E402
+from antpaper import alpaca
 
 ET = ZoneInfo("America/New_York")
 START_DATE, START_EQUITY, TBILL_RATE, TAX_RATE, FUND_RISK_LIMIT = dt.date(2026, 12, 21), 100000.0, 0.0435, 0.32, 15000.0
@@ -140,7 +140,7 @@ def build(account, history, positions, today):
 def test_rows():
     """Client-requested TEST orders (ops/test_trade.py), kept apart from the sleeves."""
     sys.path.insert(0, os.path.join(HERE, "ops"))
-    import test_trade
+    from ops import test_trade
     rows = []
     for r in test_trade.status():
         legs = " / ".join(f"{'-' if l['side'] == 'sell' else '+'}{l['symbol']}" for l in r["legs"])

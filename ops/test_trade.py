@@ -13,7 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import alpaca, execute, vrp  # noqa: E402
+from antpaper import alpaca, execute, vrp
 
 DIR = os.path.join(HERE, "state", "TEST")
 LOG = os.path.join(DIR, "orders.jsonl")
@@ -31,7 +31,7 @@ def place(name, legs, qty, credit, max_loss, note):
     os.makedirs(DIR, exist_ok=True)
     cid = f"TEST-{name}-{dt.date.today():%Y%m%d}"
     o = alpaca.submit_mleg([{**l, "intent": "open"} for l in legs], qty, credit, cid)
-    rec = {"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "name": name, "client_order_id": cid,
+    rec = {"time": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "name": name, "client_order_id": cid,
            "order_id": o["id"], "status": o["status"], "qty": qty, "limit_credit": credit, "max_loss": max_loss,
            "legs": legs, "note": note}
     with open(LOG, "a") as f:
@@ -88,16 +88,16 @@ def close(cid, cfg, quotes):
     if t is None:
         raise SystemExit(f"no open TEST spread {cid}")
     legs = [{"symbol": t["short_symbol"], "side": "buy"}, {"symbol": t["long_symbol"], "side": "sell"}]
-    new = f"TEST-X-{t['ticker']}-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M}"
+    new = f"TEST-X-{t['ticker']}-{dt.datetime.now(dt.UTC):%Y%m%d-%H%M}"
     res = execute.execute(legs, t["contracts"], quotes, cfg, True, new)
     if res["status"] == "filled":
         debit = -res["net"]
         pnl = round((t["entry_credit"] - debit) * 100 * t["contracts"] - 4 * cfg["commission_per_contract"] * t["contracts"], 2)
         if debit - t["entry_credit"] >= cfg["stop_loss_mult"] * t["entry_credit"]:
-            import metrics
+            from ops import metrics
             metrics.check_stop(cid, t["entry_credit"], debit, cfg)
         with open(LOG, "a") as f:
-            f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "client_order_id": new, "closes": cid, "pnl": pnl,
+            f.write(json.dumps({"time": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "client_order_id": new, "closes": cid, "pnl": pnl,
                                 "order_id": res["order_id"], "status": "filled", "qty": t["contracts"], "max_loss": 0, "legs": legs}) + "\n")
         res = {**res, "pnl": pnl, "client_order_id": new}
     return res

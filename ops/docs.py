@@ -111,7 +111,6 @@ def lessons(seat=None):
     return out
 
 
-# ---------------------------------------------------------------- lint
 def check():
     problems = []
     for p in doc_paths():
@@ -146,7 +145,6 @@ def check():
     return problems
 
 
-# ---------------------------------------------------------------- learning from ledgers
 def ledger_files(seat):
     return [p for p in [os.path.join(HERE, "seats", seat, "LEDGER.md")]
             + sorted(glob.glob(os.path.join(HERE, "seats", seat, "archive", "*.md"))) if os.path.exists(p)]
@@ -201,7 +199,6 @@ def evolve(counts, today):
     return changes
 
 
-# ---------------------------------------------------------------- reading maps
 def reading_map(seat):
     rows = []
     for p in doc_paths():
@@ -214,7 +211,6 @@ def reading_map(seat):
     return rows + ["`APPENDIX.md` <- nothing above fits; search it, never open a whole folder"]
 
 
-# ---------------------------------------------------------------- ledger rotation
 def rotate():
     moved = []
     for s in SEATS:
@@ -239,7 +235,6 @@ def rotate():
     return moved
 
 
-# ---------------------------------------------------------------- the appendix
 def first_doc_line(path):
     try:
         src = open(path).read()

@@ -26,8 +26,8 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "ops"))
-from antpaper import alpaca, events, execute, vrp  # noqa: E402
-import metrics  # noqa: E402
+from antpaper import alpaca, events, execute, vrp
+from ops import metrics
 
 ET = ZoneInfo("America/New_York")
 STATE = os.path.join(HERE, "state", "desk")
@@ -36,7 +36,6 @@ LIVE_TEST = ("new", "accepted", "pending_new", "partially_filled", "filled")
 RULES_VERSION = "v2.2.0"
 
 
-# ---------------------------------------------------------------- small helpers
 def cfg_load():
     with open(os.path.join(HERE, "desk.json")) as f:
         return json.load(f)
@@ -113,7 +112,6 @@ def leg_quotes(symbols):
     return out
 
 
-# ---------------------------------------------------------------- the book: desk-managed vs sleeves vs tests
 def legacy_legs():
     """Signed leg quantities held by the weekly sleeves' own books (run_daily.py manages those)."""
     have = {}
@@ -132,7 +130,7 @@ def other_risk(cfg):
             root = vrp.parse_occ(p["legs"][0]["symbol"])["root"]
             rows.append({"ticker": root, "sector": sector_of(cfg, root), "max_loss": float(p["max_loss"]), "source": "sleeve"})
     try:
-        import test_trade
+        from ops import test_trade
         recs = test_trade.status()
         held = {t["client_order_id"] for t in test_trade.open_spreads(alpaca.positions(), recs)}
         for r in recs:
@@ -147,7 +145,7 @@ def other_risk(cfg):
 def managed_book(positions, cfg):
     sub = dict(legacy_legs())
     try:
-        import test_trade
+        from ops import test_trade
         for s, q in test_trade.holdings().items():
             sub[s] = sub.get(s, 0) + q
     except Exception:
@@ -166,7 +164,6 @@ def open_risk_rows(spreads, cfg):
     return [{"ticker": s["ticker"], "sector": s["sector"], "max_loss": s["max_loss"], "source": "desk"} for s in spreads] + other_risk(cfg)
 
 
-# ---------------------------------------------------------------- logging rows (columns match the Google Sheet)
 def decision_row(day, ticker, sector, strategy, expiry, short_k, long_k, n, decision, conf, catalyst, veto, why, rules, m, credit, max_loss, be, lever):
     return [day.isoformat(), "Desk", ticker, {"BULL_PUT_SPREAD": "Put credit spread", "BEAR_CALL_SPREAD": "Call credit spread"}.get(strategy, strategy or ""),
             expiry or "", short_k if short_k is not None else "", long_k if long_k is not None else "", "", n if n else "", decision,
@@ -188,7 +185,6 @@ def position_row(day, client_id, c, n, credit, max_loss, scenario, lever):
             legs, c["expiration"], c["short_strike"], c["long_strike"], n, credit, max_loss, scenario, lever, "", "", "", "", "", "", False]
 
 
-# ---------------------------------------------------------------- exits (no LLM)
 def closed_trades():
     """Closed desk trades (scenario, net pnl) that earn or lose sizing tiers."""
     p = os.path.join(STATE, "closed.jsonl")
@@ -199,7 +195,7 @@ def closed_trades():
 
 def test_alerts(positions, cfg, today, act=False):
     """D7 on TEST spreads. act=True also closes them through the price ladder. Returns (alerts, marks)."""
-    import test_trade
+    from ops import test_trade
     tests = test_trade.open_spreads(positions)
     quotes = leg_quotes([t[k] for t in tests for k in ("short_symbol", "long_symbol")]) if tests else {}
     alerts, marks = [], []
@@ -282,7 +278,6 @@ def run_exits(spreads, cfg, today, dry):
     return done
 
 
-# ---------------------------------------------------------------- the daily screen
 def screen_all(cfg, today, equity, spreads, dry):
     """Fetch each universe ticker, screen it, pre-gate its candidates. Returns (candidates, python vetoes, metrics)."""
     cands, vetoes, metrics = [], [], {}
@@ -329,9 +324,8 @@ def queue_vetoes(day, vetoes):
                                               c["breakeven"] if c else None, f"${c['width']:g} wide, {abs(c['short_delta']):.2f} delta" if c else ""))
 
 
-# ---------------------------------------------------------------- debrief
 def tbill_frac(today):
-    import fund_report
+    from ops import fund_report
     return round(fund_report.tbill_pct(today) / 100, 5)
 
 
@@ -352,7 +346,6 @@ def debrief(today, acct, day, queue=True):
     return lines
 
 
-# ---------------------------------------------------------------- commands
 def cmd_ping(a):
     cfg, now = cfg_load(), dt.datetime.now(ET)
     today = now.date()
@@ -414,7 +407,7 @@ def cmd_ping(a):
             positions = alpaca.positions()
             spreads, _ = managed_book(positions, cfg)
         try:
-            import checks
+            from ops import checks
             failed = [t for ok, t in checks.run(positions, open_risk_rows(spreads, cfg), equity, cfg, today) if not ok]
         except Exception as e:
             failed = [f"daily risk checks could not run: {e}"]
@@ -443,9 +436,9 @@ def cmd_ping(a):
         if window and day["screened"] and not day.get("guardrails"):
             day["guardrails"] = True
             try:
-                import results
+                from ops import results
                 bad = metrics.breaches(today)
-                import pipeline
+                from ops import pipeline
                 bad += pipeline.check(today, [u["symbol"] for u in cfg["universe"]]) if not (halted or failed) else []
                 bad += [f"{r['trade']} broke {', '.join(r['broken'])}" for r in results.rule_rows(cfg) if r["broken"]]
             except Exception as e:

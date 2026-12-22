@@ -62,7 +62,6 @@ def rows(name):
     return _read(os.path.join(DIR, name))
 
 
-# ---------------------------------------------------------------- writers
 def api_kind(method, url):
     """(kind, seat) for an Alpaca URL: the seat is the owner of that data, not a separate login."""
     path = url.split("?")[0]
@@ -121,7 +120,6 @@ def check_stop(trade, credit, debit, cfg):
         pass
 
 
-# ---------------------------------------------------------------- readers
 def trades():
     """Every closed trade: {id, strategy, pnl net of fees, orders, test}."""
     out = []
@@ -155,8 +153,8 @@ def open_trades():
         except (OSError, ValueError):
             pass
     sys.path.insert(0, os.path.join(HERE, "ops"))
-    import test_trade
     from antpaper import alpaca
+    from ops import test_trade
     out += [t["client_order_id"] for t in test_trade.open_spreads(alpaca.positions())]
     return [x for x in dict.fromkeys(out) if x not in done]
 
@@ -364,7 +362,7 @@ if __name__ == "__main__":
     elif a[:1] == ["miss"] and len(a) >= 4:
         log_miss(a[1], a[2], " ".join(a[3:]))
     elif a in ([], ["report"]):
-        import results
+        from ops import results
         print(results.report())
         print(report())
     else:

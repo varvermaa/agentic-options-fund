@@ -97,7 +97,8 @@ def test_one_message_round_trip(tmp_path, monkeypatch):
     import sys
     sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
     import pytest
-    import talk
+
+    from ops import talk
     docs = tmp_docs(tmp_path)
     logged = []
     monkeypatch.setattr(talk, "docs", docs)

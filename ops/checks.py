@@ -13,7 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
-from antpaper import alpaca, events, vrp  # noqa: E402
+from antpaper import alpaca, events, vrp
 
 FUND_MAX_LOSS, RESERVE = 15000, 25000     # docs/fund/sleeves.md
 SECRET = re.compile(r"(?i)secret[\w\"' -]*[:=]\s*[\"']?[A-Za-z0-9/+]{38,}")

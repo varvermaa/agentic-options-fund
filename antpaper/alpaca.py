@@ -112,7 +112,6 @@ def _paged(url, params, key, state_dir=None):
     return out if out is not None else ({} if key == "snapshots" else [])
 
 
-# ---------------------------------------------------------------- account and calendar
 def account(state_dir=None):
     return request("GET", TRADE + "/v2/account", state_dir=state_dir)
 
@@ -127,7 +126,6 @@ def contracts(symbol, exp_gte, exp_lte, state_dir=None):
                    "limit": 1000}, "option_contracts", state_dir)
 
 
-# ---------------------------------------------------------------- market data
 def _et(ts):
     """Alpaca RFC3339 (UTC, nanoseconds) -> naive Eastern datetime."""
     if not ts:
@@ -211,7 +209,6 @@ def parse_snapshot(symbol, today, snaps, stock, hist, hist_feed):
     return snap, hist
 
 
-# ---------------------------------------------------------------- orders
 def _fmt(x):
     return f"{x:.2f}"
 
