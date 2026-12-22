@@ -53,7 +53,12 @@
    "mcp__claude-artifacts__edit_version",
    "mcp__claude-artifacts__publish_version",
    "mcp__claude-artifacts__read_artifact",
-   "mcp__claude-artifacts__list_artifacts"
+   "mcp__claude-artifacts__list_artifacts",
+   "mcp__ccd_session",
+   "mcp__claude-artifacts__get_artifact",
+   "mcp__claude-artifacts__guide",
+   "mcp__claude-artifacts__publish_files",
+   "mcp__claude-code-remote__audience_information"
   ]
  },
  "hooks": {
