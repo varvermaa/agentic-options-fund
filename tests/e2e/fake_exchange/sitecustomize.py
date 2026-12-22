@@ -74,6 +74,8 @@ def data_route(book: dict[str, Any], path: str, query: dict[str, str]) -> Any:
     if path == "/v1beta1/options/snapshots":
         every_option = {s: o for t in book["tickers"].values() for s, o in t["options"].items()}
         return {"snapshots": {s: every_option[s] for s in query["symbols"].split(",") if s in every_option}}
+    if path == "/v1beta1/news":
+        return {"news": book["news"]}
     parts = path.split("/")
     symbol = parts[-1] if "options" in parts else parts[3]
     ticker = book["tickers"].get(symbol)

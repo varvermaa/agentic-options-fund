@@ -1,6 +1,7 @@
 {
  "permissions": {
   "deny": [
+   "mcp__Alpaca_Paper_Trading",
    "mcp__Alpaca_Paper_Trading__place_option_order",
    "mcp__Alpaca_Paper_Trading__place_stock_order",
    "mcp__Alpaca_Paper_Trading__place_crypto_order",

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 NOW = dt.datetime.now(ZoneInfo("America/New_York"))
 TODAY = NOW.date()
-CODE = ("antpaper", "ops", "sleeves", "run_desk.py", "run_daily.py", "allocate.py", "config.json", "desk.json", "events.json", "schema.graphql")
+CODE = ("antpaper", "ops", "sleeves", "run_desk.py", "run_daily.py", "allocate.py", "config.json", "desk.json", "events.json", "schema.graphql", "records", ".claude", "CLAUDE.md")
 SHORT_STRIKE, LONG_STRIKE, DAYS_TO_EXPIRY = 87, 82, 38
 NO_PREMIUM, WEEKLY_EXPIRY = 0.001, 7
 
@@ -61,7 +61,8 @@ class World:
             copy(ROOT / name, self.folder / name)
         reserve = {"asset_class": "us_equity", "symbol": "SGOV", "qty": "249", "avg_entry_price": "100.4", "market_value": "25000", "current_price": "100.4"}
         self.book: dict[str, Any] = {"account": {"equity": "100000", "last_equity": "100000", "cash": "75000", "buying_power": "75000"}, "positions": [reserve],
-                                     "orders": [], "tickers": {}, "orders_fill": True, "calendar": []}
+                                     "orders": [], "tickers": {}, "orders_fill": True, "calendar": [],
+                                     "news": [{"created_at": "2026-12-22T14:00:00Z", "headline": "SPY rival slumps", "source": "wire"}]}
         self.set_minutes_to_close(20)
         self.set_events(macro_in_days=20)
         for ticker in ("ANT", "SPY", "SGOV"):

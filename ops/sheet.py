@@ -6,6 +6,7 @@
 """
 import json
 import os
+import re
 import sys
 from typing import Any
 
@@ -14,6 +15,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
 from ops import metrics
 
 AUTO = {"Decisions": "HWZ", "Orders & fills": "J", "Positions & exits": "RST", "Daily debrief": "CDF"}
+FULL_ROWS = re.compile(r"(?P<tab>'.+')!A(?P<first>\d+):(?P<end>[A-Z]+)(?P<last>\d+)")
 QUEUE = os.path.join(HERE, "state", "desk", "sheet_queue.jsonl")
 F = {k: os.path.join(metrics.DIR, f"sheet_{k}.json") for k in ("rows", "pending", "synced")}
 
@@ -47,6 +49,18 @@ def plan_queue(items: list[dict[str, Any]], counters: dict[str, Any]) -> tuple[l
     return out, {"next": nxt, "pos": pos}
 
 
+def merge_neighbours(updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Joins full rows that follow each other in one tab, so they cost one connector call."""
+    merged: list[dict[str, Any]] = []
+    for update in updates:
+        row, before = FULL_ROWS.fullmatch(update.get("range", "")), FULL_ROWS.fullmatch(merged[-1].get("range", "")) if merged else None
+        if row and before and row["tab"] == before["tab"] and row["end"] == before["end"] and int(row["first"]) == int(before["last"]) + 1:
+            merged[-1] = {"range": f"{row['tab']}!A{before['first']}:{row['end']}{row['last']}", "values": merged[-1]["values"] + update["values"]}
+        else:
+            merged.append(update)
+    return merged
+
+
 def main(cmd: str) -> None:
     if cmd == "plan":
         from ops import results
@@ -55,7 +69,7 @@ def main(cmd: str) -> None:
         new = results.sheet_rows()
         ups += results.changed(new, _load(F["synced"], {}))
         json.dump({"lines": len(items), "rows": counters, "logs": new}, open(F["pending"], "w"))
-        print(json.dumps(ups))
+        print(json.dumps(merge_neighbours(ups), separators=(",", ":")))
     elif cmd == "done":
         p = json.load(open(F["pending"]))
         json.dump(p["rows"], open(F["rows"], "w"))

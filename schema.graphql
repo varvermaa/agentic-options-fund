@@ -110,6 +110,7 @@ type SeatTask {
   context: Json
   limits: Json
   scenario: String
+  tickers: [String!]
 }
 
 type Evidence {

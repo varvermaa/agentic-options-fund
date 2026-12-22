@@ -55,6 +55,7 @@ def brief(seat: str) -> str:
         "YOUR JUDGMENT CALLS": [judgment(seat)],
         "YOUR CODE": list(owned),
         "RULES YOU OWN (python3 ops/brief.py rule <id>)": rules,
+        "MARKET LOOKUPS": ["python3 ops/market.py account | positions | orders | quote <SYMBOL> | news <TICKER>"] if SEATS[seat].has_shell else [],
         "LESSONS NO CODE ENFORCES YET": lessons_no_code_enforces(seat),
         "YOUR LAST RESULTS": last_results(seat),
     }

@@ -43,14 +43,6 @@ class Seat(NamedTuple):
     edits_code: bool = True
 
 
-def _alpaca(*tools: str) -> tuple[str, ...]:
-    return tuple(f"mcp__Alpaca_Paper_Trading__{t}" for t in tools)
-
-
-def _calculators(*tools: str) -> tuple[str, ...]:
-    return tuple(f"mcp__Headroom_Desk_trading_calculators__{t}" for t in tools)
-
-
 def _valuedge(*tools: str) -> tuple[str, ...]:
     return tuple(f"mcp__ValuEdge_-_Stock_Research_Portfolio_Analysis__{t}" for t in tools)
 
@@ -61,22 +53,17 @@ SEATS: Final[Mapping[str, Seat]] = {
     "quant-researcher": Seat(
         "Volatility research, backtests and strategy code; proposes, never trades",
         ("antpaper/vrp.py", "antpaper/pricing.py", "antpaper/strategy.py", "antpaper/learner.py", "research/"),
-        _alpaca("get_option_chain", "get_option_snapshot", "get_option_bars", "get_stock_bars", "get_index_values")
-        + _calculators("black_scholes", "implied_volatility", "options_pnl_at_expiry", "options_pnl_before_expiry", "expectancy_and_risk_of_ruin", "position_size")
-        + _valuedge("preview_backtest", "get_backtest_result", "get_historical_stock_prices", "get_stock_technicals"),
+        _valuedge("preview_backtest", "get_backtest_result", "get_historical_stock_prices", "get_stock_technicals"),
     ),
     "risk-manager": Seat(
         "Independent limit checks; a FAIL stops new entries; reviews changes to entries, exits, size and orders",
         ("ops/checks.py", "ops/promote.py"),
-        _alpaca("get_account_info", "get_all_positions", "get_orders", "get_portfolio_history", "get_option_snapshot", "get_clock")
-        + _calculators("options_pnl_at_expiry", "black_scholes", "position_size", "expectancy_and_risk_of_ruin"),
     ),
     "event-analyst": Seat(
         "Finds earnings, Fed, CPI and jobs dates from official sources and reads the news on a ticker",
         ("antpaper/events.py", "events.json"),
-        tuple(f"mcp__SEC_Daily__{t}" for t in ("company_events", "search_filings", "compare_filings", "read_filing", "get_filing", "company_financials", "ipos", "get_sec_news"))
-        + _alpaca("get_calendar", "get_clock", "get_news", "get_corporate_actions")
-        + _valuedge("get_stock_market_news", "get_market_briefing"),
+        tuple(f"mcp__SEC_Daily__{t}" for t in 
+              ("company_events", "search_filings", "compare_filings", "read_filing", "get_filing", "company_financials", "ipos", "get_sec_news")),
         has_shell=False,
         edits_code=False,
     ),
@@ -85,7 +72,6 @@ SEATS: Final[Mapping[str, Seat]] = {
     "execution-trader": Seat(
         "Fill rate, slippage and the price ladder",
         ("antpaper/execute.py", "antpaper/broker.py", "ops/test_trade.py", "allocate.py"),
-        _alpaca("get_orders", "get_order_by_id", "get_option_latest_quote", "get_account_info", "get_all_positions", "get_clock"),
     ),
     "crowd-panel": Seat("One independent voice in a simulated crowd; an echo of its inputs, never evidence", has_shell=False, edits_code=False),
     "data-analyst": Seat(
@@ -93,7 +79,8 @@ SEATS: Final[Mapping[str, Seat]] = {
         ("ops/sheet.py", "ops/fund_report.py", "ops/dashboard_data.py", "ops/dashboard_docs.py"),
         tuple(f"mcp__Google_Sheets__{t}" for t in ("get_values", "get_spreadsheet", "update_values", "update_formulas", "update_spreadsheet")),
     ),
-    "data-engineer": Seat("Market-data capture, quality, latency and backups", ("antpaper/alpaca.py", "antpaper/data.py", "antpaper/__init__.py", "ops/pipeline.py", "pack.py")),
+    "data-engineer": Seat("Market-data capture, quality, latency and backups", ("antpaper/alpaca.py", "antpaper/data.py", "ops/market.py", "antpaper/__init__.py",
+                                                                                        "ops/pipeline.py", "pack.py")),
     "data-scientist": Seat("Designs and judges experiments on the target metrics", ("ops/experiment.py", "ops/metrics.py", "ops/results.py")),
 }
 
@@ -103,13 +90,15 @@ def owner_of(file: str) -> str | None:
 
 
 WAKE_STEPS: Final[Mapping[str, str]] = {
-    "CANDIDATES": "ask event-analyst about each look_up date and the news; record dates with antpaper/events.py; argue once against; write state/desk/decision.json "
-    "(type Decision in schema.graphql; default VETO); python3 run_desk.py execute state/desk/decision.json",
+    "CANDIDATES": "python3 ops/talk.py ask event-analyst with the candidate's tickers and look_up dates (the task carries the news); "
+    "record dates with antpaper/events.py; argue once against; write state/desk/decision.json "
+    "(type Decision in schema.graphql; default VETO); python3 run_desk.py execute state/desk/decision.json; then do the DEBRIEF step",
     "EXIT": "already done by code; read the notes; an unfilled exit is sent again next hour",
     "TEST_EXIT": "already done by code; tell the client",
     "GUARDRAIL": "python3 ops/metrics.py report; fix the cause; name it in the debrief",
     "ALARM": "fix this first; python3 ops/checks.py repeats the risk checks",
-    "DEBRIEF": "tell the client in at most 3 lines; then python3 ops/pipeline.py eod and upload the files it lists",
+    "DEBRIEF": "tell the client in at most 3 lines; python3 ops/sheet.py plan, pass each range to update_values unchanged, python3 ops/sheet.py done; "
+    "then python3 ops/pipeline.py eod and upload the files it lists",
 }
 
 RULES: Final[Mapping[str, str]] = {

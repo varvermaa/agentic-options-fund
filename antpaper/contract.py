@@ -125,6 +125,7 @@ class SeatTask(TypedDict):
     context: NotRequired[Any | None]
     limits: NotRequired[Any | None]
     scenario: NotRequired[str | None]
+    tickers: NotRequired[list[str] | None]
 
 
 class Evidence(TypedDict):

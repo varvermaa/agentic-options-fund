@@ -258,3 +258,11 @@ def test_risk_check_flags_a_spread_still_open_on_exit_day(monkeypatch):
     got = checks.run([], [], 100000, {"max_heat_frac": .1, "exit_dte": 7}, TODAY)
     assert (False, "still open at 7 days or less to expiry: ['ZZZ']") in got
     assert any("ZZZ earnings date is not confirmed" in text and ok for ok, text in got)
+
+
+def test_neighbouring_sheet_rows_become_one_write():
+    from ops import sheet
+    row = lambda tab, r: {"range": f"'{tab}'!A{r}:C{r}", "values": [[r]]}
+    merged = sheet.merge_neighbours([row("Decisions", 5), row("Decisions", 6), row("Decisions", 8), row("Fund log", 9), {"range": "'Positions'!O3", "values": [[1]]}])
+    assert [m["range"] for m in merged] == ["'Decisions'!A5:C6", "'Decisions'!A8:C8", "'Fund log'!A9:C9", "'Positions'!O3"]
+    assert merged[0]["values"] == [[5], [6]]

@@ -552,7 +552,6 @@ def cmd_ping(a: argparse.Namespace) -> bool:
         jsave(day_file(today), day)
     for reason in dict.fromkeys(wake):
         print(f"  {reason} -> {WAKE_STEPS[reason]}")
-    print("  sheet -> python3 ops/sheet.py plan; pass each range to update_values unchanged; python3 ops/sheet.py done")
     return True
 
 
