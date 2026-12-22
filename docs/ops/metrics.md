@@ -13,12 +13,19 @@ Run `python3 ops/metrics.py report`. Logs live in `state/metrics/` (not in git).
 
 | Level | Metric | Definition |
 |---|---|---|
-| Primary | Success rate | Winning closed trades / all closed trades, in total and per strategy. A win is P&L above zero after fees. |
-| Primary (view) | Strategies in profit | Strategies with positive revenue / strategies with a closed trade. |
-| Secondary | Revenue per order | Net P&L of closed trades / their filled orders (entry and exit count as two), per strategy. |
+| Primary | Strategy success rate | Winning strategies / closed strategies, in total and per strategy type. A win is the net P&L of all its trades above zero after fees. |
+| Primary (view) | Types in profit | Strategy types with positive revenue / types with a closed strategy. |
+| Secondary | Revenue per order | Net P&L of closed strategies / their filled orders (entry and exit count as two), per strategy type. |
 | Secondary | Total revenue | Net P&L of all closed trades. Open P&L and T-bill interest are not revenue. |
 | Guardrail | Missed-change losses | Losing trades tagged with a miss: number and dollars, by pipeline stage. |
 | Guardrail | Agent health | Failed sessions, failed API calls, API calls slower than the normal p95. |
+
+## What counts as one strategy
+A strategy is every trade deployed together for one idea. It closes when its last trade closes, and only then is it scored.
+- Desk trades: put the same `strategy_id` and `strategy_name` in each decision JSON; the link is made when the order fills.
+- Other open trades: `python3 ops/metrics.py strategy <id> <name> <trade_id>...`.
+- A trade with no link is a strategy of its own. A trade belongs to one strategy only.
+- Closed trades cannot be linked, so winners and losers cannot be regrouped after the result is known.
 
 Test trades count in the totals as their own strategy; they never count toward earned sizing.
 Read success rate with revenue: credit spreads win often and small, and lose rarely and large.

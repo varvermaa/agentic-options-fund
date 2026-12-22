@@ -3,6 +3,7 @@
 
   python3 ops/metrics.py report                                   # the scorecard
   python3 ops/metrics.py session <seat> ok|fail <seconds> [note]  # the PM logs each LLM seat call (Python cannot see it)
+  python3 ops/metrics.py strategy <id> <name> <trade_id>...       # group open trades into one strategy
   python3 ops/metrics.py miss <trade_id> <stage> <why>            # tag a trade hurt by a change the firm missed
 Logging never raises: a broken metric must not stop a trade or an exit.
 """
@@ -138,14 +139,77 @@ def trades():
     return out
 
 
-def score(ts):
-    """Primary and secondary metrics per strategy and in total. A win is net P&L above zero after fees."""
+def open_trades():
+    """Ids of trades that are open now (desk book, weekly sleeves, filled tests)."""
+    done, out = {t["id"] for t in trades()}, []
+    try:
+        out += [b["client_order_id"] for b in json.load(open(os.path.join(HERE, "state", "desk", "book.json"))).values()]
+    except (OSError, ValueError):
+        pass
+    for sleeve, p in (("ANT weekly", "state/state.json"), ("SPY weekly", "state/SPY/state.json")):
+        try:
+            out += [f"{sleeve} #{x['id']}" for x in json.load(open(os.path.join(HERE, p))).get("positions", [])]
+        except (OSError, ValueError):
+            pass
+    sys.path.insert(0, os.path.join(HERE, "ops"))
+    import test_trade
+    from antpaper import alpaca
+    out += [t["client_order_id"] for t in test_trade.open_spreads(alpaca.positions())]
+    return [x for x in dict.fromkeys(out) if x not in done]
+
+
+def link(sid, name, ids, open_ids, existing):
+    """Rows that put open trades into strategy sid. Refuses closed trades, so results cannot be regrouped afterwards."""
+    taken = {r["trade"]: r["strategy_id"] for r in existing}
+    for t in ids:
+        if t not in open_ids:
+            raise SystemExit(f"{t} is not an open trade; group trades before they close. Open: {', '.join(open_ids) or 'none'}")
+        if t in taken:
+            raise SystemExit(f"{t} already belongs to strategy {taken[t]}")
+    names = {r["name"] for r in existing if r["strategy_id"] == sid}
+    if names and names != {name}:
+        raise SystemExit(f"strategy {sid} is already named {names.pop()}")
+    return [{"strategy_id": sid, "name": name, "trade": t} for t in ids]
+
+
+def log_strategy(sid, name, trade):
+    _write("strategies.jsonl", {"strategy_id": sid, "name": name, "trade": trade})
+
+
+def strategies(ts, links, open_ids=()):
+    """One row per deployed strategy: linked trades together, any other trade as a strategy of its own.
+    A strategy is closed once every trade in it is closed; its result is the sum of its trades."""
+    by_id, groups, linked = {t["id"]: t for t in ts}, {}, set()
+    for r in links:
+        if r["trade"] not in linked:
+            linked.add(r["trade"])
+            groups.setdefault(r["strategy_id"], {"name": r["name"], "ids": []})["ids"].append(r["trade"])
+    for t in ts:
+        if t["id"] not in linked:
+            groups[t["id"]] = {"name": t["strategy"], "ids": [t["id"]]}
+    for x in open_ids:
+        if x not in linked:
+            groups[x] = {"name": "single trade", "ids": [x]}
+    out = []
+    for sid, g in groups.items():
+        done = [by_id[x] for x in g["ids"] if x in by_id]
+        out.append({"id": sid, "name": g["name"], "trades": len(g["ids"]), "open": len(g["ids"]) - len(done),
+                    "pnl": round(sum(t["pnl"] for t in done), 2), "orders": sum(t["orders"] for t in done)})
+    return out
+
+
+def score(ts, links=(), open_ids=()):
+    """Primary: winning strategies / closed strategies (net P&L of all trades in it, after fees, above zero)."""
     def one(xs):
-        wins, pnl, orders = sum(t["pnl"] > 0 for t in xs), sum(t["pnl"] for t in xs), sum(t["orders"] for t in xs)
-        return {"trades": len(xs), "wins": wins, "success_rate": wins / len(xs) if xs else None, "revenue": round(pnl, 2),
+        wins, pnl, orders = sum(x["pnl"] > 0 for x in xs), sum(x["pnl"] for x in xs), sum(x["orders"] for x in xs)
+        return {"closed": len(xs), "wins": wins, "success_rate": wins / len(xs) if xs else None, "revenue": round(pnl, 2),
                 "revenue_per_order": round(pnl / orders, 2) if orders else None}
-    by = {s: one([t for t in ts if t["strategy"] == s]) for s in sorted({t["strategy"] for t in ts})}
-    return {"total": one(ts), "strategies": by, "strategies_in_profit": sum(v["revenue"] > 0 for v in by.values())}
+    every = strategies(ts, links, open_ids)
+    shut = [s for s in every if not s["open"]]
+    by = {n: one([s for s in shut if s["name"] == n]) for n in sorted({s["name"] for s in shut})}
+    return {"total": one(shut), "types": by, "types_in_profit": sum(v["revenue"] > 0 for v in by.values()),
+            "open": [s for s in every if s["open"]], "trades": len(ts), "trade_wins": sum(t["pnl"] > 0 for t in ts),
+            "revenue_all_trades": round(sum(t["pnl"] for t in ts), 2)}
 
 
 def miss_losses(ts, misses):
@@ -252,13 +316,20 @@ def breaches(day=None):
 
 def report():
     ts, day = trades(), _now().date()
-    s, m = score(ts), miss_losses(ts, rows("misses.jsonl"))
+    try:
+        now_open = open_trades()
+    except Exception as e:
+        now_open = []
+        print(f"note: open trades could not be read: {e}")
+    s, m = score(ts, rows("strategies.jsonl"), now_open), miss_losses(ts, rows("misses.jsonl"))
     pct = lambda x: "n/a" if x is None else f"{x:.0%}"
-    line = lambda n, v: f"  {n}: {v['wins']}/{v['trades']} won ({pct(v['success_rate'])}); revenue ${v['revenue']:+,.2f}; per order " + \
+    line = lambda n, v: f"  {n}: {v['wins']}/{v['closed']} strategies won ({pct(v['success_rate'])}); revenue ${v['revenue']:+,.2f}; per order " + \
         ("n/a" if v["revenue_per_order"] is None else f"${v['revenue_per_order']:+,.2f}")
-    out = ["PRIMARY and SECONDARY (closed trades, net of fees)", line("All trades", s["total"])]
-    out += [line(k, v) for k, v in s["strategies"].items()]
-    out.append(f"  Strategies in profit: {s['strategies_in_profit']}/{len(s['strategies'])}")
+    out = ["PRIMARY: winning strategies / closed strategies (net of fees)", line("All strategies", s["total"])]
+    out += [line(k, v) for k, v in s["types"].items()]
+    out.append(f"  Strategy types in profit: {s['types_in_profit']}/{len(s['types'])}")
+    out.append(f"SECONDARY: total revenue ${s['revenue_all_trades']:+,.2f} from {s['trades']} closed trades ({s['trade_wins']} won)")
+    out += [f"  open strategy {x['id']} ({x['name']}): {x['open']} of {x['trades']} trade(s) open, closed so far ${x['pnl']:+,.2f}" for x in s["open"]]
     out.append(f"GUARDRAIL losses from missed changes: {m['count']} (${m['dollars']:+,.2f}); still open: {len(m['open'])}")
     out += [f"  {k} ({STAGES[k]}): {v['count']} (${v['dollars']:+,.2f})" for k, v in m["by_stage"].items()]
     out += [f"  open: {x['trade']} at {x['stage']}: {x['why']}" for x in m["open"]]
@@ -280,6 +351,9 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["session"] and len(a) >= 4 and a[1] in SEATS and a[2] in ("ok", "fail"):
         log_session(a[1], "llm", a[2] == "ok", float(a[3]), " ".join(a[4:]))
+    elif a[:1] == ["strategy"] and len(a) >= 4:
+        for r in link(a[1], a[2], a[3:], open_trades(), rows("strategies.jsonl")):
+            log_strategy(r["strategy_id"], r["name"], r["trade"])
     elif a[:1] == ["miss"] and len(a) >= 4:
         log_miss(a[1], a[2], " ".join(a[3:]))
     elif a in ([], ["report"]):

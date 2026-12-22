@@ -59,3 +59,10 @@ summary: Every task the portfolio-manager did: files read, steps, outcome, next 
 - Steps: client asked for success rate (primary), revenue per order and total (secondary), agent health and missed-change losses by pipeline stage (guardrails). Added ops/metrics.py, call timing in alpaca.request, session logs, missed-check detection, a once-a-day GUARDRAIL wake. Tagged the open ANT test trade at event-check (L14).
 - Outcome: success (33 tests, live ping and report work); p95 verdicts pending, they need 50 calls per kind from an earlier day
 - Next time: log every seat call with `ops/metrics.py session`; tag each losing trade before the debrief.
+
+### 2026-12-22 - Strategy is the scored unit
+- Scenario: n/a (operations)
+- Files read: ops/metrics.py, run_desk.py, docs/ops/metrics.md
+- Steps: client will deploy combinations of trades; primary metric is now winning strategies / closed strategies. Linked trades score as one result when the last one closes; closed trades cannot be regrouped.
+- Outcome: success (33 tests, live report works); no strategy closed yet
+- Next time: set `strategy_id` and `strategy_name` in the decision JSON whenever trades belong together.

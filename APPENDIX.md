@@ -8,7 +8,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Seats
 | Seat | Level (model:effort) | Card | Ledger |
 |---|---|---|---|
-| portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 61 lines |
+| portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 68 lines |
 | quant-researcher | opus:medium | `seats/quant-researcher/ROLE.md` | 24 lines |
 | risk-manager | sonnet:medium | `seats/risk-manager/ROLE.md` | 24 lines |
 | event-analyst | sonnet:medium | `seats/event-analyst/ROLE.md` | 24 lines |
@@ -55,7 +55,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 | `docs/ops/daily-run.md` | running, checking or debugging the daily run, or writing the client debrief | portfolio-manager, execution-trader, risk-manager | 29 | 0 |
 | `docs/ops/desk-run.md` | a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log | portfolio-manager, risk-manager, event-analyst, quant-researcher, execution-trader | 41 | 2 |
 | `docs/ops/docs-system.md` | adding, splitting, moving or editing any md file | all | 24 | 0 |
-| `docs/ops/metrics.md` | a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided | portfolio-manager, risk-manager, quant-researcher, event-analyst, execution-trader, code-engineer | 50 | 0 |
+| `docs/ops/metrics.md` | a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided | portfolio-manager, risk-manager, quant-researcher, event-analyst, execution-trader, code-engineer | 57 | 1 |
 | `docs/ops/restore.md` | the project folder is missing or broken | portfolio-manager, code-engineer | 21 | 0 |
 | `docs/ops/sheet-log.md` | writing to or reading the client's Google Sheet log | portfolio-manager, risk-manager, execution-trader | 24 | 0 |
 | `docs/ops/templates/sprint.md` | planning sprints/sprint-NN.md or writing its review | portfolio-manager | 21 | 0 |

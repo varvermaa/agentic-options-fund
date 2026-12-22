@@ -29,7 +29,7 @@ Use `Agent` with the seat's `subagent_type` if it exists, else `general-purpose`
 After each seat call log it: `python3 ops/metrics.py session <seat> ok|fail <seconds> <note>` (fail = error, timeout or no usable JSON).
 Each ends with the JSON decision (`ticker, strategy, expiration, short_strike, long_strike, decision, confidence_score 0-100,
 binary_catalyst_detected, sector, veto_reasons, concise_rationale`). You approve only if all three approve; write the merged
-JSON to `state/desk/decision.json`. If any official source cannot be opened, treat that event as unconfirmed and veto.
+JSON to `state/desk/decision.json`. Trades deployed together share a `strategy_id` and `strategy_name` in that JSON (`docs/ops/metrics.md`). If any official source cannot be opened, treat that event as unconfirmed and veto.
 
 ## Flush the Google Sheet log (log sheet id in `docs/ops/sheet-log.md`)
 `python3 run_desk.py queue` prints `{"appends": {tab: [rows]}, "updates": [...]}`. For each tab use `append_values`

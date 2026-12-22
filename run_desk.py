@@ -497,6 +497,8 @@ def cmd_execute(a):
         book = jload(os.path.join(STATE, "book.json"), {})
         book[f"{c['short_symbol']}|{c['long_symbol']}"] = {"client_order_id": cid, "date": today.isoformat(), "credit": credit, "contracts": n, "scenario": vrp.scenario_key(c)}
         jsave(os.path.join(STATE, "book.json"), book)
+        if d.get("strategy_id"):
+            metrics.log_strategy(d["strategy_id"], d.get("strategy_name") or d["strategy_id"], cid)
         queue_rows("Orders & fills", order_row(today, cid, res["order_id"], legs_txt, n, res["ladder"][0], credit, "filled", res.get("filled_at"), "Desk entry"))
         queue_rows("Positions & exits", position_row(today, cid, c, n, credit, max_loss, scen, lever))
         day["actions"].append(f"opened {c['ticker']} {c['short_strike']:g}/{c['long_strike']:g} x{n} at {credit:.2f} credit")

@@ -1,4 +1,5 @@
 """Desk v2 tests: VRP screen, hard gate, spread pairing, automatic exits (no network)."""
+import pytest
 import datetime as dt
 import json
 import os
@@ -173,9 +174,19 @@ def test_firm_metrics():
     import metrics as m
     ts = [{"id": "a", "strategy": "x", "pnl": 40, "orders": 2}, {"id": "b", "strategy": "x", "pnl": -100, "orders": 2},
           {"id": "c", "strategy": "y", "pnl": 20, "orders": 2}]
-    s = m.score(ts)
-    assert (s["total"]["wins"], s["total"]["trades"], s["total"]["revenue"], s["strategies_in_profit"]) == (2, 3, -40, 1)
-    assert s["strategies"]["x"]["success_rate"] == 0.5 and s["strategies"]["x"]["revenue_per_order"] == -15
+    s = m.score(ts)     # no links: each trade is its own strategy
+    assert (s["total"]["wins"], s["total"]["closed"], s["total"]["revenue"], s["types_in_profit"]) == (2, 3, -40, 1)
+    assert s["types"]["x"]["success_rate"] == 0.5 and s["types"]["x"]["revenue_per_order"] == -15
+    links = [{"strategy_id": "S1", "name": "combo", "trade": t} for t in ("a", "b")]
+    s = m.score(ts, links)      # one winner and one bigger loser together are one losing strategy
+    assert (s["total"]["wins"], s["total"]["closed"], s["types"]["combo"]["wins"], s["types"]["combo"]["revenue"]) == (1, 2, 0, -60)
+    s = m.score(ts, links + [{"strategy_id": "S1", "name": "combo", "trade": "z"}], ["z"])   # still open: not scored yet
+    assert (s["total"]["closed"], s["open"][0]["open"], s["open"][0]["pnl"], s["revenue_all_trades"]) == (1, 1, -60, -40)
+    assert m.link("S2", "n", ["z"], ["z"], links)[0]["trade"] == "z"
+    for bad in (lambda: m.link("S2", "n", ["c"], ["z"], links), lambda: m.link("S2", "n", ["a"], ["a"], links),
+                lambda: m.link("S1", "other", ["z"], ["z"], links)):
+        with pytest.raises(SystemExit):
+            bad()
     assert m.score([])["total"]["success_rate"] is None
     misses = [{"trade": t, "stage": g, "seat": "", "why": ""} for t, g in (("b", "event-check"), ("b", "data"), ("a", "data"), ("z", "data"))]
     r = m.miss_losses(ts, misses)   # b once at its root stage; a won; z is still open
