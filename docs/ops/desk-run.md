@@ -16,6 +16,7 @@ decision: it prints `QUIET` (exit 0) and you end your turn. On `WAKE <reasons>` 
 |---|---|
 | CANDIDATES | Three-role review below, then `python3 run_desk.py execute state/desk/decision.json`. |
 | EXIT | An exit ran or failed on its own. Read the notes; an unfilled exit retries next ping. Nothing to approve. |
+| TEST_EXIT | A TEST spread hit a D7 exit (alert only). Close it: `python3 ops/test_trade.py close <client_order_id>`, log it, tell the client. |
 | ALARM | Fix the cause first (unpaired leg, heat, drawdown, failed sleeve run). Ask risk-manager if unsure. |
 | DEBRIEF | Relay the debrief lines the ping printed. |
 

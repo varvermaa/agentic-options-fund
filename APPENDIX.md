@@ -1,4 +1,4 @@
-# DUET_FIN appendix (generated 2026-12-21 by `ops/docs.py build`; edit file headers, not this page)
+# DUET_FIN appendix (generated 2026-12-22 by `ops/docs.py build`; edit file headers, not this page)
 
 You start fresh on every task. **Tier 1, always:** your `seats/<you>/ROLE.md`, the last 3 entries of
 your `seats/<you>/LEDGER.md`, and `docs/fund/charter.md`. **Tier 2, only when the task needs it:** find
@@ -8,7 +8,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 ## Seats
 | Seat | Level (model:effort) | Card | Ledger |
 |---|---|---|---|
-| portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 47 lines |
+| portfolio-manager | main session (opus) | `seats/portfolio-manager/ROLE.md` | 54 lines |
 | quant-researcher | opus:medium | `seats/quant-researcher/ROLE.md` | 24 lines |
 | risk-manager | sonnet:medium | `seats/risk-manager/ROLE.md` | 24 lines |
 | event-analyst | sonnet:medium | `seats/event-analyst/ROLE.md` | 24 lines |
@@ -53,7 +53,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 |---|---|---|---|---|
 | `docs/ops/alpaca.md` | an Alpaca call fails, or keys or hosts need changing | portfolio-manager, code-engineer, execution-trader | 19 | 0 |
 | `docs/ops/daily-run.md` | running, checking or debugging the daily run, or writing the client debrief | portfolio-manager, execution-trader, risk-manager | 29 | 0 |
-| `docs/ops/desk-run.md` | a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log | portfolio-manager, risk-manager, event-analyst, quant-researcher, execution-trader | 38 | 0 |
+| `docs/ops/desk-run.md` | a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log | portfolio-manager, risk-manager, event-analyst, quant-researcher, execution-trader | 39 | 1 |
 | `docs/ops/docs-system.md` | adding, splitting, moving or editing any md file | all | 24 | 0 |
 | `docs/ops/restore.md` | the project folder is missing or broken | portfolio-manager, code-engineer | 21 | 0 |
 | `docs/ops/sheet-log.md` | writing to or reading the client's Google Sheet log | portfolio-manager, risk-manager, execution-trader | 24 | 0 |
@@ -113,4 +113,4 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 
 ## Health (for the portfolio manager)
 - Lint: no problems
-- Read-tracking: fund is 1 days old; unread-file review starts at 30 days
+- Read-tracking: fund is 2 days old; unread-file review starts at 30 days

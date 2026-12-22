@@ -131,8 +131,10 @@ def other_risk(cfg):
             rows.append({"ticker": root, "sector": sector_of(cfg, root), "max_loss": float(p["max_loss"]), "source": "sleeve"})
     try:
         import test_trade
-        for r in test_trade.status():
-            if r["live_status"] in LIVE_TEST:
+        recs = test_trade.status()
+        held = {t["client_order_id"] for t in test_trade.open_spreads(alpaca.positions(), recs)}
+        for r in recs:
+            if not r.get("closes") and (r["live_status"] in LIVE_TEST[:-1] or r["client_order_id"] in held):
                 root = vrp.parse_occ(r["legs"][0]["symbol"])["root"]
                 rows.append({"ticker": root, "sector": sector_of(cfg, root), "max_loss": float(r["max_loss"]), "source": "test"})
     except Exception:
@@ -191,6 +193,24 @@ def closed_trades():
     if not os.path.exists(p):
         return []
     return [json.loads(l) for l in open(p) if l.strip()]
+
+
+def test_alerts(positions, cfg, today):
+    """D7 watch on TEST spreads: alert only, never orders. Returns (alerts, marks)."""
+    import test_trade
+    tests = test_trade.open_spreads(positions)
+    quotes = leg_quotes([t[k] for t in tests for k in ("short_symbol", "long_symbol")]) if tests else {}
+    alerts, marks = [], []
+    for t in tests:
+        a, b = vrp.mid(quotes.get(t["short_symbol"])), vrp.mid(quotes.get(t["long_symbol"]))
+        if a is None or b is None:
+            alerts.append(f"{t['client_order_id']}: no two-sided quote, stop cannot be checked")
+        else:
+            marks.append(f"test {t['ticker']} P&L ${(t['entry_credit'] - a + b) * 100 * t['contracts']:+,.0f}")
+        sig = vrp.exit_signal(t, quotes, today, cfg)
+        if sig:
+            alerts.append(f"{t['client_order_id']} {sig[0]}: {sig[1]}")
+    return alerts, marks
 
 
 def run_exits(spreads, cfg, today, dry):
@@ -330,6 +350,15 @@ def cmd_ping(a):
     if exits:
         wake.append("EXIT")
         notes += [f"{e['ticker']} {e['rule']} {e['status']}: {e['why']}" for e in exits]
+    marks = []
+    if clock.get("is_open"):
+        try:
+            alerts, marks = test_alerts(positions, cfg, today)
+        except Exception as e:
+            alerts = [f"TEST spreads could not be checked: {e}"]
+        if alerts:
+            wake.append("TEST_EXIT")
+            notes += alerts
     day = day_load(today)
     for e in exits:
         day["actions"].append(f"{e['ticker']} closed ({e['rule']})" if e["status"] == "filled" else f"{e['ticker']} exit {e['rule']} unfilled")
@@ -385,7 +414,7 @@ def cmd_ping(a):
         print("  -> follow docs/ops/desk-run.md; flush the sheet with: python3 run_desk.py queue")
         return True
     else:
-        print(f"QUIET {now:%a %H:%M} ET; market {'open' if clock.get('is_open') else 'closed'}; {len(spreads)} desk spread(s); heat ${heat:,.0f}")
+        print(f"QUIET {now:%a %H:%M} ET; market {'open' if clock.get('is_open') else 'closed'}; {len(spreads)} desk spread(s); heat ${heat:,.0f}" + "".join("; " + m for m in marks))
 
 
 def cmd_execute(a):

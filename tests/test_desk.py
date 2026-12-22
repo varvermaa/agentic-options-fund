@@ -148,3 +148,22 @@ def test_earned_sizing_ladder():
     other = [{"scenario": "BEAR_CALL_SPREAD|down", "pnl": 50}] * 20
     assert vrp.earned_risk_frac(other, k, cfg)[0] == 0.005                        # other scenarios do not count
     assert vrp.earned_risk_frac(t(*([50] * 40)), k, cfg)[0] <= cfg["risk_per_trade_frac"]
+
+
+def test_test_spreads_are_watched():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "ops"))
+    import test_trade
+    s, l = "ANT261231P00143000", "ANT261231P00138000"
+    rec = {"client_order_id": "TEST-A", "live_status": "filled", "filled_qty": 1.0, "fill_credit": 1.5,
+           "legs": [{"symbol": s, "side": "sell"}, {"symbol": l, "side": "buy"}]}
+    pos = [{"symbol": s, "qty": "-1"}, {"symbol": l, "qty": "1"}]
+    (t,) = test_trade.open_spreads(pos, [rec])
+    q = lambda a, b: {s: {"bid": a, "ask": a}, l: {"bid": b, "ask": b}}
+    day = dt.date(2026, 12, 22)
+    assert vrp.exit_signal(t, q(8.1, 5.65), day, CFG) is None
+    assert vrp.exit_signal(t, q(9.2, 5.0), day, CFG)[0] == "STOP_LOSS"
+    assert vrp.exit_signal(t, q(1.0, 0.4), day, CFG)[0] == "TAKE_PROFIT"
+    assert vrp.exit_signal(t, q(8.1, 5.65), dt.date(2026, 12, 24), CFG)[0] == "DTE_EXIT"
+    assert test_trade.open_spreads([], [rec]) == []
+    done = {"client_order_id": "TEST-X", "closes": "TEST-A", "live_status": "filled", "legs": []}
+    assert test_trade.open_spreads(pos, [rec, done]) == []

@@ -13,7 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import alpaca  # noqa: E402
+from antpaper import alpaca, execute, vrp  # noqa: E402
 
 DIR = os.path.join(HERE, "state", "TEST")
 LOG = os.path.join(DIR, "orders.jsonl")
@@ -63,6 +63,40 @@ def holdings():
     return {k: v for k, v in have.items() if v}
 
 
+def open_spreads(positions, recs=None):
+    """Filled two-leg TEST credit spreads whose legs are both still held, in the shape vrp.exit_signal reads."""
+    recs = status() if recs is None else recs
+    closed = {r["closes"] for r in recs if r.get("closes") and r["live_status"] == "filled"}
+    held = {p["symbol"]: float(p["qty"]) for p in positions}
+    out = []
+    for r in recs:
+        if r.get("closes") or r["client_order_id"] in closed or r["live_status"] != "filled" or len(r["legs"]) != 2:
+            continue
+        short = next((l["symbol"] for l in r["legs"] if l["side"] == "sell"), None)
+        long = next((l["symbol"] for l in r["legs"] if l["side"] == "buy"), None)
+        if not short or not long or held.get(short, 0) >= 0 or held.get(long, 0) <= 0:
+            continue
+        o = vrp.parse_occ(short)
+        out.append({"client_order_id": r["client_order_id"], "ticker": o["root"], "expiry": str(o["expiry"]), "short_symbol": short,
+                    "long_symbol": long, "entry_credit": r["fill_credit"], "contracts": int(r["filled_qty"])})
+    return out
+
+
+def close(cid, cfg, quotes):
+    """Close one TEST spread through the normal price ladder and log it, so holdings() nets to zero."""
+    t = next((s for s in open_spreads(alpaca.positions()) if s["client_order_id"] == cid), None)
+    if t is None:
+        raise SystemExit(f"no open TEST spread {cid}")
+    legs = [{"symbol": t["short_symbol"], "side": "buy"}, {"symbol": t["long_symbol"], "side": "sell"}]
+    new = f"TEST-X-{t['ticker']}-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M}"
+    res = execute.execute(legs, t["contracts"], quotes, cfg, True, new)
+    if res["status"] == "filled":
+        with open(LOG, "a") as f:
+            f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "client_order_id": new, "closes": cid,
+                                "order_id": res["order_id"], "status": "filled", "qty": t["contracts"], "max_loss": 0, "legs": legs}) + "\n")
+    return res
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "cancel-open":
@@ -70,6 +104,10 @@ if __name__ == "__main__":
             if r["live_status"] in ("new", "accepted", "pending_new", "partially_filled"):
                 alpaca.cancel_order(r["order_id"])
                 print("cancelled", r["client_order_id"])
+    elif cmd == "close":
+        import run_desk
+        c, sp = run_desk.cfg_load(), open_spreads(alpaca.positions())
+        print(json.dumps(close(sys.argv[2], c, run_desk.leg_quotes([x[k] for x in sp for k in ("short_symbol", "long_symbol")])), default=str))
     else:
         for r in status():
             print(r["client_order_id"], r["live_status"], "fill credit", r.get("fill_credit"), "max loss", r["max_loss"])

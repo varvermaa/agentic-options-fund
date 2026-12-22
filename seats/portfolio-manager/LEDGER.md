@@ -45,3 +45,10 @@ summary: Every task the portfolio-manager did: files read, steps, outcome, next 
 - Steps: filled Mon 09:30 at 1.50 credit (limit 1.07); at 11:30 cost to close about 2.67, loss 1.17/sh (-$117). D7 stop is a loss of 1.75x credit = 2.63/sh, so not triggered; max loss capped near $351.
 - Outcome: pending (HOLD, no order sent; re-check each ping; if the loss reaches 2.63/sh close it by the rule, else expire Dec 31 or close at 7 DTE)
 - Next time: test trades are outside the auto-exit book, so the PM must check them by hand each ping.
+
+### 2026-12-22 - Ping now watches TEST spreads
+- Scenario: n/a (operations)
+- Files read: run_desk.py, ops/test_trade.py, docs/ops/desk-run.md
+- Steps: on Dec 21 the PM promised hourly checks of the ANT test spread but only read QUIET, which skipped tests; the debrief then quoted a stale 11:30 mark. Added a D7 watch (alert only) to the ping, and `test_trade.py close`.
+- Outcome: success for the watch (30 tests, live ping prints the test P&L); pending for the close command (not yet used on a live order)
+- Next time: QUIET only covers what the script checks; quote marks taken at the time of the debrief.
