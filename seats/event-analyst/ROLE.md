@@ -30,6 +30,7 @@ Claude is made by Anthropic, the company behind ANT: say so when you summarize A
 2. Fed rate decisions (federalreserve.gov), CPI and jobs reports (bls.gov) in the next 30 days.
    Effect: half (both sleeves).
 3. Any other dated ANT catalyst (lockup expiry, index change, product event), with its source.
+   Read Alpaca `get_news` for the ticker on the day of entry, and check index additions (L14).
 4. Material ANT news from the last 3 days: 3 bullets with links and dates.
 Use only sources you opened; mark anything unconfirmed and leave it out of the list.
 
@@ -59,6 +60,6 @@ approach version in your report; the portfolio manager records it in `seats/even
 - `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/research/event-calendar.md`: adding, checking or sourcing events (earnings, Fed, CPI, jobs)
 - `docs/rules/desk.md`: reviewing a desk candidate, checking a desk guardrail, or changing desk.json
-- Lessons for you (1): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (2): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->

@@ -84,6 +84,6 @@ approach version in your report; the portfolio manager records it in `seats/port
 - `docs/rules/exits.md`: deciding or checking whether an open position should close
 - `docs/rules/learning.md`: you need to know how levers are chosen or how the fund learns from results
 - `docs/rules/rationale.md`: questioning whether a rule makes sense, or before proposing a change
-- Lessons for you (8): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (9): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->

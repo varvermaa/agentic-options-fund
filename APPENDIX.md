@@ -75,6 +75,7 @@ whole folder. List the files you opened under *Files read:* in your ledger entry
 - `docs/lessons/L11-sleeves.md`: Split capital into sleeves with their own state and a T-bill reserve; close sleeves that trail T-bills. *(for: portfolio-manager, risk-manager)*
 - `docs/lessons/L12-cheap-ping.md`: Run deterministic checks in Python or a shell loop; start an LLM only for decisions. *(for: portfolio-manager, code-engineer)*
 - `docs/lessons/L13-keep-client-orders.md`: A client-requested order is changed only on the client's say-so; tell them about any change. *(for: portfolio-manager, execution-trader)*
+- `docs/lessons/L14-recheck-queued-orders.md`: Weekend order on ANT filled into a falling open; index-change date and Monday news were not checked, so the entry was stale. *(for: portfolio-manager, event-analyst, risk-manager, execution-trader)*
 - `docs/lessons/TEMPLATE.md`: Header and three lines: evidence, lesson, action. *(for: portfolio-manager, quant-researcher)*
 
 ## Records (read only the ones you need)

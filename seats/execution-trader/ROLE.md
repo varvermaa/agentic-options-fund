@@ -63,6 +63,6 @@ approach version in your report; the portfolio manager records it in `seats/exec
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close
-- Lessons for you (2): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (3): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->

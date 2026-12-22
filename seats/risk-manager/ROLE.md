@@ -71,6 +71,6 @@ approach version in your report; the portfolio manager records it in `seats/risk
 - `docs/rules/entry.md`: deciding, checking or changing how a trade is opened
 - `docs/rules/execution.md`: placing, checking or measuring orders and fills
 - `docs/rules/exits.md`: deciding or checking whether an open position should close
-- Lessons for you (1): listed in `APPENDIX.md` under Lessons; read before changing an approach
+- Lessons for you (2): listed in `APPENDIX.md` under Lessons; read before changing an approach
 - Anything else: search `APPENDIX.md` by 'Read when'; never open a whole folder
 <!-- reading-map:end -->
