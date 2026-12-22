@@ -20,12 +20,14 @@ import json
 import os
 import subprocess
 import sys
+import time
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "ops"))
 from antpaper import alpaca, execute, vrp  # noqa: E402
+import metrics  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 STATE = os.path.join(HERE, "state", "desk")
@@ -205,10 +207,12 @@ def test_alerts(positions, cfg, today):
         a, b = vrp.mid(quotes.get(t["short_symbol"])), vrp.mid(quotes.get(t["long_symbol"]))
         if a is None or b is None:
             alerts.append(f"{t['client_order_id']}: no two-sided quote, stop cannot be checked")
+            metrics.log_signal(t["client_order_id"], "NO_QUOTE")
         else:
             marks.append(f"test {t['ticker']} P&L ${(t['entry_credit'] - a + b) * 100 * t['contracts']:+,.0f}")
         sig = vrp.exit_signal(t, quotes, today, cfg)
         if sig:
+            metrics.log_signal(t["client_order_id"], sig[0])
             alerts.append(f"{t['client_order_id']} {sig[0]}: {sig[1]}")
     return alerts, marks
 
@@ -221,9 +225,16 @@ def run_exits(spreads, cfg, today, dry):
     book = jload(os.path.join(STATE, "book.json"), {})
     for s in spreads:
         sig = vrp.exit_signal(s, quotes, today, cfg)
+        tid = book.get(f"{s['short_symbol']}|{s['long_symbol']}", {}).get("client_order_id") or s["short_symbol"]
         if not sig:
+            if any(vrp.mid(quotes.get(s[k])) is None for k in ("short_symbol", "long_symbol")):
+                done.append({"ticker": s["ticker"], "rule": "NO_QUOTE", "status": "unchecked", "why": "no two-sided quote, stop cannot be checked"})
+                if not dry:
+                    metrics.log_signal(tid, "NO_QUOTE")
             continue
         code, why = sig
+        if not dry:
+            metrics.log_signal(tid, code)
         item = {"ticker": s["ticker"], "short": s["short_symbol"], "long": s["long_symbol"], "rule": code, "why": why}
         key = f"{s['short_symbol']}|{s['long_symbol']}"
         if dry:
@@ -242,8 +253,10 @@ def run_exits(spreads, cfg, today, dry):
             item["pnl_before_fees"] = pnl
             fees = round(4 * cfg["commission_per_contract"] * s["contracts"], 2)
             with open(os.path.join(STATE, "closed.jsonl"), "a") as f:
-                f.write(json.dumps({"date": today.isoformat(), "ticker": s["ticker"], "scenario": entry.get("scenario", ""),
+                f.write(json.dumps({"id": tid, "date": today.isoformat(), "ticker": s["ticker"], "scenario": entry.get("scenario", ""),
                                     "pnl": round(pnl - fees, 2), "rule": code, "contracts": s["contracts"]}) + "\n")
+            if code == "STOP_LOSS":
+                metrics.check_stop(tid, s["entry_credit"], debit, cfg)
             queue_add({"op": "update", "tab": "Positions & exits", "match_col": "C", "match": entry.get("client_order_id", ""),
                        "cells": {"O": today.isoformat(), "P": f"{code}: {why}", "Q": debit}})
             queue_rows("Orders & fills", order_row(today, cid, res.get("order_id"), f"Buy {s['short_symbol']} / Sell {s['long_symbol']}",
@@ -316,6 +329,8 @@ def debrief(today, acct, day, queue=True):
     lines = [f"Fund ${eq:,.0f}: today {((eq / last - 1) * 100):+.2f}%, since start {since:+.2f}% (T-bills {tb:+.2f}%).",
              "Desk: " + "; ".join(acts) + ".",
              day.get("next") or "Next: hourly pings watch exits and the 7-DTE rule; default is cash."]
+    if day.get("guardrail_note"):
+        lines[2] += " " + day["guardrail_note"]
     if queue:
         queue_rows("Daily debrief", [today.isoformat(), round(eq, 2), "", "", tbill_frac(today), "", day.get("spy", ""), day.get("ant", ""),
                                      day.get("reserve", ""), "Desk: " + "; ".join(acts) + ". " + lines[2]])
@@ -360,20 +375,23 @@ def cmd_ping(a):
             wake.append("TEST_EXIT")
             notes += alerts
     day = day_load(today)
-    for e in exits:
+    for e in [x for x in exits if x["status"] != "unchecked"]:
         day["actions"].append(f"{e['ticker']} closed ({e['rule']})" if e["status"] == "filled" else f"{e['ticker']} exit {e['rule']} unfilled")
     cands = []
     if (window or a.screen_now) and not day["screened"]:
         if not a.dry:  # the weekly sleeves and the T-bill reserve run in the same window, deterministically
             for cmd in (["run_daily.py", "--sleeve", "ANT"], ["run_daily.py", "--sleeve", "SPY"], ["allocate.py"]):
+                t0 = time.monotonic()
                 try:
                     r = subprocess.run([sys.executable, os.path.join(HERE, cmd[0])] + cmd[1:], capture_output=True, text=True, timeout=900)
                     tag = {"ANT": "ant", "SPY": "spy"}.get(cmd[-1], "reserve")
                     day[tag] = (r.stdout.strip().splitlines() or ["no output"])[-1][:120] if r.returncode == 0 else f"error exit {r.returncode}"
+                    metrics.log_session("execution-trader", " ".join(cmd), r.returncode == 0, time.monotonic() - t0, r.stderr.strip()[-160:] if r.returncode else "")
                     if r.returncode:
                         wake.append("ALARM")
                         notes.append(f"{cmd[0]} {cmd[-1]} failed: {r.stderr.strip().splitlines()[-1:]}")
                 except Exception as e:
+                    metrics.log_session("execution-trader", " ".join(cmd), False, time.monotonic() - t0, e)
                     wake.append("ALARM")
                     notes.append(f"{cmd[0]} error: {e}")
             positions = alpaca.positions()
@@ -397,6 +415,16 @@ def cmd_ping(a):
                               "metrics": {k: {x: (round(y, 4) if isinstance(y, float) else y) for x, y in m.items() if x != "reasons"}
                                           for k, m in metrics.items()}}, indent=1))
     if not a.dry:
+        if window and day["screened"] and not day.get("guardrails"):
+            day["guardrails"] = True
+            try:
+                bad = metrics.breaches(today)
+            except Exception as e:
+                bad = [f"guardrails could not be computed: {e}"]
+            if bad:
+                wake.append("GUARDRAIL")
+                notes += bad
+                day["guardrail_note"] = f"Guardrail: {bad[0][:110]}" + (f" (+{len(bad) - 1} more)" if len(bad) > 1 else "") + "."
         if window and day["screened"] and not cands and not day["debriefed"]:
             wake.append("DEBRIEF")
         jsave(day_file(today), day)
@@ -498,10 +526,18 @@ def main():
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--screen-now", action="store_true", help="screen outside the trade window (use with --dry)")
     a = ap.parse_args()
-    if a.cmd == "ping":
-        sys.exit(10 if cmd_ping(a) else 0)
-    elif a.cmd == "execute":
-        cmd_execute(a)
+    if a.cmd in ("ping", "execute"):
+        seat, t0 = {"ping": "portfolio-manager", "execute": "execution-trader"}[a.cmd], time.monotonic()
+        job = a.cmd + (" dry" if a.dry else "")
+        try:
+            woke = cmd_ping(a) if a.cmd == "ping" else cmd_execute(a)
+        except BaseException as e:
+            ok = isinstance(e, SystemExit) and e.code in (None, 0)
+            metrics.log_session(seat, job, ok, time.monotonic() - t0, "" if ok else f"{type(e).__name__}: {e}")
+            raise
+        metrics.log_session(seat, job, True, time.monotonic() - t0)
+        if a.cmd == "ping":
+            sys.exit(10 if woke else 0)
     elif a.cmd == "debrief":
         cmd_debrief(a)
     elif a.cmd == "queue":

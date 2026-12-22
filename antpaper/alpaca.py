@@ -37,7 +37,27 @@ def _key_id(state_dir=None):
     return "proxy-injected"
 
 
+def _log_call(method, url, start, ok, attempts, error=""):
+    try:
+        from ops import metrics
+        metrics.log_api(method, url, time.monotonic() - start, ok, attempts, error)
+    except Exception:  # a metric must never stop a trade
+        pass
+
+
 def request(method, url, params=None, body=None, state_dir=None, timeout=30, retries=2):
+    """One API call with retries; its total time (retries included) and result go to the guardrail log."""
+    start, tries = time.monotonic(), [0]
+    try:
+        out = _request(method, url, params, body, state_dir, timeout, retries, tries)
+    except Exception as e:
+        _log_call(method, url, start, False, tries[0], e)
+        raise
+    _log_call(method, url, start, True, tries[0])
+    return out
+
+
+def _request(method, url, params, body, state_dir, timeout, retries, tries):
     host = url.split("/")[2]
     if host not in ("paper-api.alpaca.markets", "data.alpaca.markets"):  # hard limit 1: paper only
         raise ValueError(f"refusing to call {host}: only the paper trading and data hosts are allowed")
@@ -51,6 +71,7 @@ def request(method, url, params=None, body=None, state_dir=None, timeout=30, ret
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     for attempt in range(retries + 1):
+        tries[0] = attempt + 1
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:

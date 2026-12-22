@@ -17,6 +17,7 @@ decision: it prints `QUIET` (exit 0) and you end your turn. On `WAKE <reasons>` 
 | CANDIDATES | Three-role review below, then `python3 run_desk.py execute state/desk/decision.json`. |
 | EXIT | An exit ran or failed on its own. Read the notes; an unfilled exit retries next ping. Nothing to approve. |
 | TEST_EXIT | A TEST spread hit a D7 exit (alert only). Close it: `python3 ops/test_trade.py close <client_order_id>`, log it, tell the client. |
+| GUARDRAIL | Once a day at the screen. Read `python3 ops/metrics.py report`, fix the cause, and name it in the debrief (`docs/ops/metrics.md`). |
 | ALARM | Fix the cause first (unpaired leg, heat, drawdown, failed sleeve run). Ask risk-manager if unsure. |
 | DEBRIEF | Relay the debrief lines the ping printed. |
 
@@ -25,6 +26,7 @@ Use `Agent` with the seat's `subagent_type` if it exists, else `general-purpose`
 1. **event-analyst (catalyst dossier):** earnings, FDA, product keynotes, FOMC/CPI/PPI/NFP, news, sector contagion before the expiry.
 2. **quant-researcher (structure auditor):** strikes vs the 20-day low/high, trend, bid-ask and credit vs expected value.
 3. **risk-manager (skeptical CRO):** tail-gap risks; mandatory veto for any binary event before expiry, macro clustering, same-sector overlap.
+After each seat call log it: `python3 ops/metrics.py session <seat> ok|fail <seconds> <note>` (fail = error, timeout or no usable JSON).
 Each ends with the JSON decision (`ticker, strategy, expiration, short_strike, long_strike, decision, confidence_score 0-100,
 binary_catalyst_detected, sector, veto_reasons, concise_rationale`). You approve only if all three approve; write the merged
 JSON to `state/desk/decision.json`. If any official source cannot be opened, treat that event as unconfirmed and veto.

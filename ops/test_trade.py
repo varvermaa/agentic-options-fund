@@ -91,8 +91,13 @@ def close(cid, cfg, quotes):
     new = f"TEST-X-{t['ticker']}-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M}"
     res = execute.execute(legs, t["contracts"], quotes, cfg, True, new)
     if res["status"] == "filled":
+        debit = -res["net"]
+        pnl = round((t["entry_credit"] - debit) * 100 * t["contracts"] - 4 * cfg["commission_per_contract"] * t["contracts"], 2)
+        if debit - t["entry_credit"] >= cfg["stop_loss_mult"] * t["entry_credit"]:
+            import metrics
+            metrics.check_stop(cid, t["entry_credit"], debit, cfg)
         with open(LOG, "a") as f:
-            f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "client_order_id": new, "closes": cid,
+            f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "client_order_id": new, "closes": cid, "pnl": pnl,
                                 "order_id": res["order_id"], "status": "filled", "qty": t["contracts"], "max_loss": 0, "legs": legs}) + "\n")
     return res
 

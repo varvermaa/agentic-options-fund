@@ -167,3 +167,41 @@ def test_test_spreads_are_watched():
     assert test_trade.open_spreads([], [rec]) == []
     done = {"client_order_id": "TEST-X", "closes": "TEST-A", "live_status": "filled", "legs": []}
     assert test_trade.open_spreads(pos, [rec, done]) == []
+
+
+def test_firm_metrics():
+    import metrics as m
+    ts = [{"id": "a", "strategy": "x", "pnl": 40, "orders": 2}, {"id": "b", "strategy": "x", "pnl": -100, "orders": 2},
+          {"id": "c", "strategy": "y", "pnl": 20, "orders": 2}]
+    s = m.score(ts)
+    assert (s["total"]["wins"], s["total"]["trades"], s["total"]["revenue"], s["strategies_in_profit"]) == (2, 3, -40, 1)
+    assert s["strategies"]["x"]["success_rate"] == 0.5 and s["strategies"]["x"]["revenue_per_order"] == -15
+    assert m.score([])["total"]["success_rate"] is None
+    misses = [{"trade": t, "stage": g, "seat": "", "why": ""} for t, g in (("b", "event-check"), ("b", "data"), ("a", "data"), ("z", "data"))]
+    r = m.miss_losses(ts, misses)   # b once at its root stage; a won; z is still open
+    assert (r["count"], r["dollars"], r["by_stage"]["event-check"]["count"], r["by_stage"]["data"]["count"], len(r["open"])) == (1, -100, 1, 0, 1)
+
+
+def test_api_guardrail_uses_earlier_days_p95():
+    import metrics as m
+    row = lambda d, ms, ok=True: {"time": f"2026-12-{d}T11:00:00-05:00", "kind": "stock-data", "seat": "quant-researcher", "ms": ms, "ok": ok}
+    assert m.p95(list(range(1, 101))) == 95
+    calls = [row(21, i) for i in range(1, 101)] + [row(22, 50)] * 17 + [row(22, 200)] * 3 + [row(22, 10, False)]
+    h, limit = m.api_health(calls, dt.date(2026, 12, 22))
+    assert limit == {"stock-data": 95}
+    assert (h["quant-researcher"]["calls"], h["quant-researcher"]["failed"], h["quant-researcher"]["slow"]) == (21, 1, 3)
+    assert m.api_health(calls[100:], dt.date(2026, 12, 22))[1] == {}   # no baseline, no verdict
+
+
+def test_missed_slots_and_stop_stage():
+    import metrics as m
+    t = lambda h, mi: dt.datetime(2026, 12, 22, h, mi, tzinfo=m.ET)
+    day, pings = dt.date(2026, 12, 22), [t(10, 36), t(12, 40)]
+    assert m.missed_slots(pings, day, t(16, 0), t(14, 0), t(9, 0)) == ["11:35", "13:35"]
+    assert m.missed_slots(pings, day, t(13, 0), t(16, 0), t(9, 0)) == ["11:35"]   # early close
+    assert m.missed_slots(pings, day, t(16, 0), t(13, 40), t(12, 0)) == []        # logging began at noon; 13:35 still in grace
+    assert m.stop_miss(1.5, 4.2, 1.75, [], False) is None
+    assert m.stop_miss(1.5, 4.8, 1.75, [], False) == "price-gap"
+    assert m.stop_miss(1.5, 4.8, 1.75, [], True) == "schedule"
+    assert m.stop_miss(1.5, 4.8, 1.75, ["NO_QUOTE"], True) == "data"
+    assert m.stop_miss(1.5, 4.8, 1.75, ["STOP_LOSS"], False) == "execution"

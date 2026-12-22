@@ -54,6 +54,7 @@ approach version in your report; the portfolio manager records it in `seats/code
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/alpaca.md`: an Alpaca call fails, or keys or hosts need changing
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/metrics.md`: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
 - `docs/ops/restore.md`: the project folder is missing or broken
 - `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails

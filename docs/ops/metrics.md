@@ -1,0 +1,50 @@
+---
+id: ops.metrics
+title: Firm scorecard: primary metric, secondary metrics, guardrails
+owner: portfolio-manager
+audience: [portfolio-manager, risk-manager, quant-researcher, event-analyst, execution-trader, code-engineer]
+read_when: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
+updated: 2026-12-22
+summary: How success rate, revenue, agent health and missed-change losses are defined, logged and alerted.
+---
+# Firm scorecard (client request, 2026-12-22)
+
+Run `python3 ops/metrics.py report`. Logs live in `state/metrics/` (not in git).
+
+| Level | Metric | Definition |
+|---|---|---|
+| Primary | Success rate | Winning closed trades / all closed trades, in total and per strategy. A win is P&L above zero after fees. |
+| Primary (view) | Strategies in profit | Strategies with positive revenue / strategies with a closed trade. |
+| Secondary | Revenue per order | Net P&L of closed trades / their filled orders (entry and exit count as two), per strategy. |
+| Secondary | Total revenue | Net P&L of all closed trades. Open P&L and T-bill interest are not revenue. |
+| Guardrail | Missed-change losses | Losing trades tagged with a miss: number and dollars, by pipeline stage. |
+| Guardrail | Agent health | Failed sessions, failed API calls, API calls slower than the normal p95. |
+
+Test trades count in the totals as their own strategy; they never count toward earned sizing.
+Read success rate with revenue: credit spreads win often and small, and lose rarely and large.
+
+## Alerts (checked once a day at the 3:35 pm ET screen)
+- Any failed session; any failed order call, or over 2% of a seat's calls failing (20+ calls).
+- Over 10% of a seat's calls slower than p95. The p95 is per kind of call, from earlier days (last 500, at least 50).
+  By definition 5% of calls pass their own p95, so single slow calls are counted but do not alert.
+- An hourly check that did not run within 20 minutes of its slot.
+- Any miss tagged that day.
+
+## Where a miss happened (one root stage per trade, first tag wins)
+| Stage | Seat | Meaning |
+|---|---|---|
+| event-check | event-analyst | A known or published event was not found before entry |
+| data | quant-researcher | A quote or price was missing or stale |
+| risk-check | risk-manager | A limit or red flag was passed over |
+| schedule | code-engineer | The hourly check did not run |
+| monitoring | portfolio-manager | The check ran but did not cover the position |
+| price-gap | risk-manager | Price jumped past the stop between two checks |
+| execution | execution-trader | The exit was signalled but did not fill |
+
+Automatic: a stop that closes over 10% past its trigger is tagged data, schedule, price-gap or execution. By hand:
+`python3 ops/metrics.py miss <trade_id> <stage> <why>`. Review every losing trade for a miss before the debrief.
+A normal loss inside the plan is not a miss.
+
+## Limits
+- API calls are attributed to the seat that owns the data; all seats share one Alpaca login.
+- Calls a seat makes through plugins are not timed; the PM logs each seat session by hand.

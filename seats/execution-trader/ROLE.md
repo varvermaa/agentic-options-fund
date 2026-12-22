@@ -58,6 +58,7 @@ approach version in your report; the portfolio manager records it in `seats/exec
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/metrics.md`: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
 - `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
 - `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/research/data-sources.md`: fetching market data or wondering why a source fails

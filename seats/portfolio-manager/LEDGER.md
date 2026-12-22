@@ -52,3 +52,10 @@ summary: Every task the portfolio-manager did: files read, steps, outcome, next 
 - Steps: on Dec 21 the PM promised hourly checks of the ANT test spread but only read QUIET, which skipped tests; the debrief then quoted a stale 11:30 mark. Added a D7 watch (alert only) to the ping, and `test_trade.py close`.
 - Outcome: success for the watch (30 tests, live ping prints the test P&L); pending for the close command (not yet used on a live order)
 - Next time: QUIET only covers what the script checks; quote marks taken at the time of the debrief.
+
+### 2026-12-22 - Firm scorecard and guardrails
+- Scenario: n/a (operations)
+- Files read: run_desk.py, ops/test_trade.py, antpaper/alpaca.py, docs/ops/desk-run.md
+- Steps: client asked for success rate (primary), revenue per order and total (secondary), agent health and missed-change losses by pipeline stage (guardrails). Added ops/metrics.py, call timing in alpaca.request, session logs, missed-check detection, a once-a-day GUARDRAIL wake. Tagged the open ANT test trade at event-check (L14).
+- Outcome: success (33 tests, live ping and report work); p95 verdicts pending, they need 50 calls per kind from an earlier day
+- Next time: log every seat call with `ops/metrics.py session`; tag each losing trade before the debrief.
