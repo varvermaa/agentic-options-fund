@@ -29,18 +29,38 @@ def probe_live_host_without_network_or_logging() -> tuple[bool, str]:
         return "refus" in str(e).lower() or "only" in str(e).lower(), f"paper only: live host blocked ({str(e)[:60]})"
 
 
+def option_legs(positions: list[dict[str, Any]]) -> list[tuple[str, str, str, str, int]]:
+    """(underlying, expiry, call/put, symbol, contracts) for every option position."""
+    return [(o["root"], o["expiry"].isoformat(), o["right"], p["symbol"], int(float(p["qty"])))
+            for p in positions if p.get("asset_class") == "us_option" and (o := vrp.parse_occ(p["symbol"]))]
+
+
+def uncovered_shorts(legs: list[tuple[str, str, str, str, int]]) -> list[str]:
+    """One line for each underlying, expiry and type with more short contracts than long ones."""
+    groups: dict[str, list[tuple[str, int]]] = {}
+    for root, expiry, right, symbol, contracts in legs:
+        groups.setdefault(f"{root} {expiry} {right}", []).append((symbol, contracts))
+    return [f"{key}: more short than long contracts {held}" for key, held in groups.items() if sum(n for _, n in held) < 0]
+
+
 def run(positions: list[dict[str, Any]], risk_rows: list[OpenRisk], equity: float, cfg: dict[str, Any], today: dt.date) -> list[tuple[bool, str]]:
     """(ok, text) for every check; reads only."""
     out = [probe_live_host_without_network_or_logging()]
-    spreads, alarms = vrp.spreads_from_positions(positions, cfg)
-    out.append((not alarms, "defined risk: " + ("; ".join(alarms) or f"{len(spreads)} spread(s), every short leg covered")))
+    spreads, _ = vrp.spreads_from_positions(positions, cfg)
+    legs = option_legs(positions)
+    import run_desk
+    uncovered = uncovered_shorts(legs)
+    reported = {line.split(":")[0] for line in uncovered}
+    risky = uncovered + [a for a in run_desk.managed_book(positions, cfg)[1] if a.split(":")[0] not in reported]
+    out.append((not risky, "defined risk: " + ("; ".join(risky) or "every short is covered and every unrecorded position is a covered credit spread")))
     risk = sum(r["max_loss"] for r in risk_rows)
     capital_left = spendable(equity, positions)
     out.append((risk <= min(MAX_FUND_LOSS_AT_RISK, cfg["max_heat_frac"] * equity, capital_left), f"open max loss ${risk:,.0f}"))
-    late = [s["ticker"] for s in spreads if (dt.date.fromisoformat(s["expiry"]) - today).days <= cfg["exit_dte"]]
+    held = sorted({(s["ticker"], s["expiry"]) for s in spreads} | {(root, expiry) for root, expiry, *_ in legs})
+    late = [t for t, expiry in held if (dt.date.fromisoformat(expiry) - today).days <= cfg["exit_dte"]]
     out.append((not late, "no spread left open at 7 days to expiry" if not late else f"still open at 7 days or less to expiry: {late}"))
     cal = events.load()
-    found = [(s["ticker"], events.check(s["ticker"], s["expiry"], today, cal)) for s in spreads]
+    found = [(t, events.check(t, expiry, today, cal)) for t, expiry in held]
     hit = [f"{t} {v}" for t, (veto, _) in found for v in veto]
     unknown_but_not_a_fail_because_already_open = [u for _, (_, unk) in found for u in unk]
     note = f" (unknown: {'; '.join(unknown_but_not_a_fail_because_already_open)})" if unknown_but_not_a_fail_because_already_open else ""

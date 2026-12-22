@@ -424,6 +424,28 @@ def test_a_desk_position_does_not_block_a_sleeve(world: World) -> None:
     assert len(sleeve_entries(world)) == 1
 
 
+@covers("AC37")
+@pytest.mark.parametrize(("legs", "recorded", "allowed"), [
+    ([("C", 138, 16), ("C", 139, 18), ("C", 141, -16), ("C", 142, -18)], True, True),
+    ([("C", 138, 1), ("C", 141, -1)], True, True),
+    ([("C", 138, 1), ("C", 141, -1)], False, False),
+    ([("P", 90, -1), ("P", 92, -1), ("P", 85, 1), ("P", 86, 1)], False, False),
+    ([("C", 138, 1), ("C", 141, -2)], True, False),
+    ([("P", 87, -1), ("C", 82, 1)], False, False),
+])
+def test_only_recorded_and_covered_positions_may_be_unpaired(world: World, legs: list[tuple[str, float, int]], recorded: bool, allowed: bool) -> None:
+    ledger = []
+    for right, strike, quantity in legs:
+        symbol = occ("ANT", 20, right, strike)
+        world.hold_leg(symbol, quantity, 1.0)
+        ledger.append({"contracts": abs(quantity), "max_loss": 100, "legs": [{"symbol": symbol, "side": "buy" if quantity > 0 else "sell"}]})
+    if recorded:
+        (world.folder / "state/state.json").write_text(json.dumps({"positions": ledger}))
+    ask = ("import datetime as dt, run_desk\nfrom antpaper import alpaca\nfrom ops import checks\n"
+           "print(checks.run(alpaca.positions(), [], 100000.0, run_desk.cfg_load(), dt.date.today())[1][0])")
+    assert world.run("-c", ask).text.strip().splitlines()[-1] == str(allowed)
+
+
 def test_a_trade_from_screen_to_profit(world: World) -> None:
     world.list_ticker("SPY")
     assert "SPY" in candidates(world.ping())
