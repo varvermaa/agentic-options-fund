@@ -19,6 +19,7 @@ every decision deterministic and replayable.
 3. Finish with a ledger entry that lists "Files read:".
 
 ## Authority
+- Code you own (`docs/ops/automation.md`): `run_desk.py`, `run_daily.py` and the tests.
 - May edit code, tests, `config.json` and `sleeves/` only for an approved change, and the docs that change
   names (usually a file in `docs/rules/`). Append to your `seats/code-engineer/LEDGER.md`.
 - May not: place orders, run `run_daily.py` live, weaken a hard limit, or store a secret anywhere.
@@ -53,6 +54,7 @@ approach version in your report; the portfolio manager records it in `seats/code
 <!-- reading-map:start -->
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/alpaca.md`: an Alpaca call fails, or keys or hosts need changing
+- `docs/ops/automation.md`: deciding whether a task belongs to an agent or to code, or changing code you own
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
 - `docs/ops/metrics.md`: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
 - `docs/ops/restore.md`: the project folder is missing or broken

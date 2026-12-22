@@ -99,6 +99,7 @@ def close(cid, cfg, quotes):
         with open(LOG, "a") as f:
             f.write(json.dumps({"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "client_order_id": new, "closes": cid, "pnl": pnl,
                                 "order_id": res["order_id"], "status": "filled", "qty": t["contracts"], "max_loss": 0, "legs": legs}) + "\n")
+        res = {**res, "pnl": pnl, "client_order_id": new}
     return res
 
 

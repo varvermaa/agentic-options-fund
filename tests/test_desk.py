@@ -216,3 +216,124 @@ def test_missed_slots_and_stop_stage():
     assert m.stop_miss(1.5, 4.8, 1.75, [], True) == "schedule"
     assert m.stop_miss(1.5, 4.8, 1.75, ["NO_QUOTE"], True) == "data"
     assert m.stop_miss(1.5, 4.8, 1.75, ["STOP_LOSS"], False) == "execution"
+
+
+def test_return_and_drawdown():
+    import results as r
+    d = lambda day, v, low, spy: {"date": f"2026-12-{day}", "value": v, "low": low, "spy": spy}
+    p = r.performance([d(18, 100, 100, 50), d(21, 104, 101, 51), d(22, 98.8, 98.8, 50.5), d(23, 105, 103, 52)])
+    assert round(p["fund"], 4) == 0.05 and round(p["spy"], 4) == 0.04 and round(p["excess"], 4) == 0.01
+    assert round(p["max_drop"], 4) == -0.05 and p["drop"] == {"from": "2026-12-21", "to": "2026-12-22", "recovered": "2026-12-23"}
+    assert p["drop_now"] == 0 and p["days_below_peak"] == 0
+    assert r.profit_factor([{"pnl": 60}, {"pnl": -40}]) == 1.5 and r.profit_factor([{"pnl": 60}]) is None
+    assert round(r.break_even_rate(CFG), 3) == 0.778
+
+
+def test_rule_audit():
+    import results as r
+    e = {"iv_rv": 0.04, "strategy": "BULL_PUT_SPREAD", "trend": "up", "dte": 36, "short_delta": -0.2, "credit": 1.0, "width": 5, "max_loss": 402,
+         "equity": 100000, "cap_frac": 0.005, "heat_after": 800, "same_sector": 0, "expiry": "2027-01-29", "approved": True}
+    day = dt.date(2026, 12, 24)
+    assert r.audit(e, CFG, day) == []
+    assert r.audit({**e, "trend": "mixed", "short_delta": -0.3, "max_loss": 900, "same_sector": 1}, CFG, day) == ["D2", "D3", "D4", "D6"]
+    assert r.audit(e, CFG, dt.date(2027, 1, 25)) == ["D7"] and r.audit({**e, "closed": "2027-01-10"}, CFG, dt.date(2027, 1, 25)) == []
+
+
+def test_consistency_and_cost():
+    import results as r
+    a = [{"date": "d2", "seat": "s", "case": c, "ok": ok} for c, ok in (("A", True), ("A", True), ("B", True), ("B", False))]
+    assert r.consistency(a + [{"date": "d1", "seat": "s", "case": "C", "ok": False}])["s"] == {"date": "d2", "cases": 2, "passed": 1}
+    use = {"input_tokens": 1000000, "output_tokens": 100000, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    assert round(r.message_cost("claude-opus-5-6", use), 6) == 6.0 and r.message_cost("<synthetic>", use) == 0
+    user = lambda t, c: {"type": "user", "timestamp": f"2026-12-22T{t}:00Z", "message": {"content": c}}
+    msg = lambda t, i: {"type": "assistant", "timestamp": f"2026-12-22T{t}:00Z", "message": {"id": i, "model": "claude-opus-5-6", "usage": use}}
+    log = [user("15:00", "hello"), msg("15:01", "a"), msg("15:01", "a"), user("16:00", "notice"),
+           user("16:01", [{"type": "tool_result", "content": r.PING_TEXT}]), msg("16:02", "b")]
+    c = r.costs(log, [])["2026-12-22"]
+    assert (round(c["all"], 6), round(c["desk"], 6)) == (12.0, 6.0)     # repeated records of one message count once
+
+
+def test_sheet_updates_only_changed_rows():
+    import results as r
+    old = {"T": [["a", 1], ["b", 2], ["c", 3]]}
+    assert r.changed({"T": [["a", 1], ["b", 5], ["c", 3], ["d", 4]]}, old) == [{"range": "'T'!A3:B3", "values": [["b", 5]]}, {"range": "'T'!A5:B5", "values": [["d", 4]]}]
+    assert r.changed({"T": [["a", 1]]}, old) == [{"range": "'T'!A3:B4", "values": [["", ""], ["", ""]]}]
+    assert r.changed(old, old) == []
+
+
+# ---- agent decisions that are now code: the frozen consistency cases (docs/ops/consistency-cases.md)
+CAL = {"macro_days": 2, "max_age_days": 14, "no_earnings": ["FUND"], "earnings": {}, "events": [{"ticker": "MACRO", "date": "2027-01-13", "kind": "CPI"}]}
+
+
+def test_event_cases():
+    from antpaper import events
+    earn = lambda d, ok=True, seen="2026-12-20": {**CAL, "earnings": {"XYZ": {"date": d, "confirmed": ok, "checked": seen}}}
+    chk = lambda t, cal, day=TODAY, n=0: tuple(bool(x) for x in events.check(t, "2027-01-28", day, cal, n))
+    assert chk("XYZ", earn("2027-01-02")) == (True, False)                 # E1: earnings before expiry
+    assert chk("FUND", CAL) == (False, False)                              # E2: a CPI date alone does not veto
+    assert chk("FUND", {**CAL, "events": []}) == (False, True)             # E3: macro dates unknown
+    assert chk("XYZ", CAL) == (False, True) and chk("XYZ", earn("2027-02-10")) == (False, False)
+    assert chk("XYZ", earn("2027-02-10", ok=False)) == (False, True)       # an estimate is not enough
+    assert chk("XYZ", earn("2027-02-10", seen="2026-12-01")) == (False, True)   # stale
+    near = dt.date(2027, 1, 12)
+    assert chk("FUND", CAL, near, 1) == (True, False) and chk("FUND", CAL, near, 0) == (False, False)   # clustering
+
+
+def test_structure_cases():
+    m, c = vrp.screen(snap(), closes(), TODAY, cfg_xyz(), "XYZ")                       # Q1
+    assert len(c) == 1
+    assert vrp.screen({**snap(), "spot": 98.0}, closes(), TODAY, cfg_xyz(), "XYZ")[1] == []   # Q2: price between the averages
+    assert vrp.screen(snap(), closes(), TODAY, {**cfg_xyz(), "min_credit_frac": 0.5}, "XYZ")[1] == []   # Q3: credit too small
+    low = closes()[:-5] + [86.0] + closes()[-4:]
+    assert all(x["short_strike"] <= 86 for x in vrp.screen(snap(), low, TODAY, {**cfg_xyz(), "min_iv_rv_spread": -9}, "XYZ")[1])   # below support
+
+
+def test_risk_cases():
+    c = {"ticker": "XYZ", "sector": "S", "strategy": "BULL_PUT_SPREAD", "expiration": EXP, "short_strike": 87.0, "long_strike": 82.0, "max_loss_per_contract": 430.0,
+         "metrics": {"trend": "up"}}
+    d = {"ticker": "XYZ", "strategy": "BULL_PUT_SPREAD", "expiration": EXP, "short_strike": 87.0, "long_strike": 82.0, "decision": "APPROVE", "confidence_score": 80,
+         "binary_catalyst_detected": False, "sector": "S", "veto_reasons": [], "concise_rationale": "x"}
+    held = lambda s: [{"ticker": "ABC", "sector": s, "max_loss": 1000.0}]
+    assert vrp.gate(d, [c], held("T"), 100000, CFG)[::2] == (True, 1)                            # R1
+    assert not vrp.gate(d, [{**c, "max_loss_per_contract": 900.0}], held("T"), 100000, CFG)[0]   # R2
+    assert not vrp.gate(d, [c], held("S"), 100000, CFG)[0]                                       # R3
+
+
+def test_sheet_plan_uses_row_numbers_and_skips_auto_columns():
+    import sheet
+    items = [{"op": "append", "tab": "Daily debrief", "row": ["2026-12-22", 99800, "", "", 0.001, "", "a"]},
+             {"op": "append", "tab": "Positions & exits", "row": ["2026-12-22", "Desk", "T1"] + [""] * 18},
+             {"op": "update", "tab": "Positions & exits", "match": "T1", "cells": {"O": "2027-01-05"}},
+             {"op": "update", "tab": "Positions & exits", "match": "T9", "cells": {"O": "x"}}]
+    out, c = sheet.plan_queue(items, {"next": {"Daily debrief": 3, "Positions & exits": 3}, "pos": {}})
+    assert out[0] == {"range": "'Daily debrief'!A3:G3", "values": [["2026-12-22", 99800, None, None, 0.001, None, "a"]]}
+    assert out[1]["values"][0][17:20] == [None] * 3 and out[2] == {"range": "'Positions & exits'!O3", "values": [["2027-01-05"]]}
+    assert "error" in out[3] and c["next"]["Daily debrief"] == 4 and c["pos"] == {"T1": 3}
+
+
+def test_experiment_bar():
+    import experiment as x
+    day = lambda i: str(dt.date(2027, 1, 1) + dt.timedelta(days=i))
+    base = [{"day": day(i), "pnl": 10 + i % 3} for i in range(30)]
+    good, few = [{**t, "pnl": t["pnl"] + 50} for t in base], base[:5]
+    assert x.verdict(base, good, 1).startswith("adopt") and x.verdict(base, few, 1).startswith("not enough")
+    assert x.verdict(base, [{**t, "pnl": t["pnl"] + (0.3 if i % 2 else 0.1)} for i, t in enumerate(base)], 50).startswith("reject")
+    for bad in ({"max_heat_frac": .2}, {"short_delta_max": .4}):
+        with pytest.raises(SystemExit):
+            x.register([], "a", "success rate", bad, "why", day(0))
+    assert x.register([], "a", "success rate", {"short_delta_target": .17}, "why", day(0))[0]["results"] == []
+
+
+def test_data_quality():
+    import pipeline
+    q = lambda b: {"latestQuote": {"bp": b, "ap": 1.0}}
+    good = {"option_snapshots": {"a": q(.9), "b": q(.8)}, "bars": [{"date": "2026-12-18", "close": 1}]}
+    assert pipeline.quality("X", TODAY, good) == []
+    assert len(pipeline.quality("X", TODAY, {"option_snapshots": {"a": q(0), "b": q(0)}, "bars": []})) == 2
+
+
+def test_every_python_file_has_an_owner():
+    import glob
+    doc = open(os.path.join(HERE, "docs", "ops", "automation.md")).read()
+    for p in glob.glob(os.path.join(HERE, "*.py")) + glob.glob(os.path.join(HERE, "antpaper", "*.py")) + glob.glob(os.path.join(HERE, "ops", "*.py")):
+        assert f"`{os.path.relpath(p, HERE)}`" in doc, p

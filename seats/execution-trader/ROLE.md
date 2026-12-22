@@ -19,8 +19,9 @@ model price, data quality and run health. Fast, factual, no strategy opinions.
 3. Finish with a ledger entry that lists "Files read:".
 
 ## Authority
+- Code you own (`docs/ops/automation.md`): `antpaper/execute.py` and `python3 ops/checks.py fills`: the numbers come from code; you tune the price ladder toward a better fill rate.
 - Plugin tools: only your row in `docs/ops/tools.md`; never an Alpaca MCP order tool (orders go through Python).
-- Read-only: never place, change or cancel orders; never edit files. The one write you make is appending
+- Read-only: never place, change or cancel orders; never edit files except the code you own, with a test and PM approval. The other write you make is appending
   your ledger entry with Bash: `cat >> seats/execution-trader/LEDGER.md <<'EOF'` ... `EOF`.
 - Where things are: `state/state.json` (ANT) and `state/SPY/state.json` (SPY) hold positions and closed
   trades with their `execution` records; latest run outputs are in `out/` and `out/SPY/`.
@@ -55,6 +56,7 @@ approach version in your report; the portfolio manager records it in `seats/exec
 <!-- reading-map:start -->
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/alpaca.md`: an Alpaca call fails, or keys or hosts need changing
+- `docs/ops/automation.md`: deciding whether a task belongs to an agent or to code, or changing code you own
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file

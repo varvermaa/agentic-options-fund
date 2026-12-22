@@ -4,8 +4,8 @@ title: Team: seats, who decides, authority
 owner: portfolio-manager
 audience: [all]
 read_when: you need to know who does what or who may approve something
-updated: 2026-12-20
-summary: Seven seats, their jobs and who may decide, veto or only propose.
+updated: 2026-12-22
+summary: Ten seats, their jobs and who may decide, veto or only propose.
 ---
 # Team
 
@@ -18,7 +18,11 @@ summary: Seven seats, their jobs and who may decide, veto or only propose.
 | code-engineer | Implements approved changes with tests | Sonnet: strong coding with tests | No |
 | execution-trader | Fill quality, slippage, data quality, run health | Haiku: fast, cheap, factual daily reports | No |
 | crowd-panel | Many cheap independent calls; an echo, not evidence (L3) | Haiku: many cheap opinions | No |
+| data-analyst | The client's Google Sheet: logs, Dashboard, checks against Python | Haiku: exact, repetitive work | Sheet layout and formulas |
+| data-engineer | Market-data capture, quality, latency, backups, end-of-day job | Sonnet: strong coding with tests | Pipeline code |
+| data-scientist | Experiments on the target metrics: real or luck | Opus: statistics and judgment | Can block a change that fails its test |
 
+Each seat owns code and a metric: `docs/ops/automation.md`.
 Each seat's card is `seats/<seat>/ROLE.md`; its model and reasoning level are in `APPENDIX.md` (Seats).
 
 ## Authority

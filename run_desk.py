@@ -5,7 +5,7 @@
   python3 run_desk.py ping --dry           # screen now, place nothing, write nothing (weekend check)
   python3 run_desk.py execute <decision.json> [--dry]    # JSON decision -> hard gate -> paper order
   python3 run_desk.py debrief              # the 3-line client debrief; queues the Daily debrief sheet row
-  python3 run_desk.py queue | queue-clear  # rows waiting for the Google Sheet log
+  python3 run_desk.py queue | queue-clear  # rows waiting for the Google Sheet log (normal path: ops/sheet.py)
 
 What the ping does with no LLM: fund checks (drawdown, kill switch, heat), automatic exits (50% profit,
 1.75x credit stop, 7 DTE) on spreads the desk manages, and, once a day in the last 30 minutes before the
@@ -26,14 +26,14 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "ops"))
-from antpaper import alpaca, execute, vrp  # noqa: E402
+from antpaper import alpaca, events, execute, vrp  # noqa: E402
 import metrics  # noqa: E402
 
 ET = ZoneInfo("America/New_York")
 STATE = os.path.join(HERE, "state", "desk")
 START_EQUITY, DRAWDOWN_HALT = 100000.0, 0.15
 LIVE_TEST = ("new", "accepted", "pending_new", "partially_filled", "filled")
-RULES_VERSION = "v2.0.0"
+RULES_VERSION = "v2.2.0"
 
 
 # ---------------------------------------------------------------- small helpers
@@ -197,8 +197,8 @@ def closed_trades():
     return [json.loads(l) for l in open(p) if l.strip()]
 
 
-def test_alerts(positions, cfg, today):
-    """D7 watch on TEST spreads: alert only, never orders. Returns (alerts, marks)."""
+def test_alerts(positions, cfg, today, act=False):
+    """D7 on TEST spreads. act=True also closes them through the price ladder. Returns (alerts, marks)."""
     import test_trade
     tests = test_trade.open_spreads(positions)
     quotes = leg_quotes([t[k] for t in tests for k in ("short_symbol", "long_symbol")]) if tests else {}
@@ -213,7 +213,19 @@ def test_alerts(positions, cfg, today):
         sig = vrp.exit_signal(t, quotes, today, cfg)
         if sig:
             metrics.log_signal(t["client_order_id"], sig[0])
-            alerts.append(f"{t['client_order_id']} {sig[0]}: {sig[1]}")
+            note = f"{t['client_order_id']} {sig[0]}: {sig[1]}"
+            if act:
+                res = test_trade.close(t["client_order_id"], cfg, quotes)
+                note += f"; close {res['status']}"
+                if res["status"] == "filled":
+                    note += f" at {-res['net']:.2f}, P&L ${res['pnl']:,.2f} after fees"
+                    queue_add({"op": "update", "tab": "Positions & exits", "match": t["client_order_id"],
+                               "cells": {"O": today.isoformat(), "P": f"{sig[0]}: {sig[1]}", "Q": round(-res["net"], 2)}})
+                    row = order_row(today, res["client_order_id"], res.get("order_id"), f"Buy {t['short_symbol']} / Sell {t['long_symbol']}", t["contracts"],
+                                    res["ladder"][0] if res.get("ladder") else "", round(res["net"], 2), "filled", res.get("filled_at"), f"Automatic TEST exit {sig[0]}")
+                    row[1], row[12] = t["ticker"], True
+                    queue_rows("Orders & fills", row)
+            alerts.append(note)
     return alerts, marks
 
 
@@ -257,7 +269,7 @@ def run_exits(spreads, cfg, today, dry):
                                     "pnl": round(pnl - fees, 2), "rule": code, "contracts": s["contracts"]}) + "\n")
             if code == "STOP_LOSS":
                 metrics.check_stop(tid, s["entry_credit"], debit, cfg)
-            queue_add({"op": "update", "tab": "Positions & exits", "match_col": "C", "match": entry.get("client_order_id", ""),
+            queue_add({"op": "update", "tab": "Positions & exits", "match": entry.get("client_order_id", ""),
                        "cells": {"O": today.isoformat(), "P": f"{code}: {why}", "Q": debit}})
             queue_rows("Orders & fills", order_row(today, cid, res.get("order_id"), f"Buy {s['short_symbol']} / Sell {s['long_symbol']}",
                                                   s["contracts"], res["ladder"][0] if res.get("ladder") else "", -res["net"], "filled",
@@ -296,8 +308,11 @@ def screen_all(cfg, today, equity, spreads, dry):
                      "long_strike": c["long_strike"], "decision": "APPROVE", "confidence_score": 0, "binary_catalyst_detected": False,
                      "sector": c["sector"], "veto_reasons": [], "concise_rationale": "pre-gate"}
             ok, why, n = vrp.gate(probe, [c], risk_rows, equity, cfg, closed_trades())
+            blocked, unknown = events.check(c["ticker"], c["expiration"], today, events.load(), len(risk_rows))
+            if ok and blocked:
+                ok, why = False, blocked
             if ok:
-                cands.append({**c, "max_contracts": n, "metrics": {k: m.get(k) for k in ("trend", "sma_fast", "sma_slow", "low20", "high20", "spot")}})
+                cands.append({**c, "max_contracts": n, "look_up": unknown, "metrics": {k: m.get(k) for k in ("trend", "sma_fast", "sma_slow", "low20", "high20", "spot")}})
             else:
                 vetoes.append({"ticker": name, "sector": u["sector"], "metrics": m, "reasons": why, "code": "GATE", "candidate": c})
     return cands, vetoes, metrics
@@ -344,6 +359,8 @@ def cmd_ping(a):
     acct, clock = alpaca.account(), alpaca.clock()
     equity = float(acct["equity"])
     wake, notes = [], []
+    if not a.dry:
+        metrics._write("equity.jsonl", {"equity": equity})
     if equity <= START_EQUITY * (1 - DRAWDOWN_HALT) and not a.dry:
         os.makedirs(STATE, exist_ok=True)
         with open(os.path.join(STATE, "HALT"), "w") as f:
@@ -368,7 +385,7 @@ def cmd_ping(a):
     marks = []
     if clock.get("is_open"):
         try:
-            alerts, marks = test_alerts(positions, cfg, today)
+            alerts, marks = test_alerts(positions, cfg, today, act=not a.dry)
         except Exception as e:
             alerts = [f"TEST spreads could not be checked: {e}"]
         if alerts:
@@ -396,8 +413,16 @@ def cmd_ping(a):
                     notes.append(f"{cmd[0]} error: {e}")
             positions = alpaca.positions()
             spreads, _ = managed_book(positions, cfg)
-        if halted:
-            vetoes, metrics = [{"ticker": u["symbol"], "sector": u["sector"], "metrics": {}, "reasons": ["kill switch (HALT) is on"], "code": "SCREEN"}
+        try:
+            import checks
+            failed = [t for ok, t in checks.run(positions, open_risk_rows(spreads, cfg), equity, cfg, today) if not ok]
+        except Exception as e:
+            failed = [f"daily risk checks could not run: {e}"]
+        if failed:
+            wake.append("ALARM")
+            notes += ["risk check FAIL, no new entries today: " + t for t in failed]
+        if halted or failed:
+            vetoes, metrics = [{"ticker": u["symbol"], "sector": u["sector"], "metrics": {}, "reasons": ["kill switch (HALT) is on" if halted else "a daily risk check failed"], "code": "SCREEN"}
                                for u in cfg["universe"]], {}
         else:
             cands, vetoes, metrics = screen_all(cfg, today, equity, spreads, a.dry)
@@ -418,7 +443,11 @@ def cmd_ping(a):
         if window and day["screened"] and not day.get("guardrails"):
             day["guardrails"] = True
             try:
+                import results
                 bad = metrics.breaches(today)
+                import pipeline
+                bad += pipeline.check(today, [u["symbol"] for u in cfg["universe"]]) if not (halted or failed) else []
+                bad += [f"{r['trade']} broke {', '.join(r['broken'])}" for r in results.rule_rows(cfg) if r["broken"]]
             except Exception as e:
                 bad = [f"guardrails could not be computed: {e}"]
             if bad:
@@ -434,12 +463,12 @@ def cmd_ping(a):
             print("  - " + n)
         if "CANDIDATES" in wake:
             print("  candidates: " + json.dumps([{k: c[k] for k in ("ticker", "strategy", "expiration", "short_strike", "long_strike", "credit_limit", "max_loss_per_contract",
-                                                                  "max_contracts", "short_delta", "iv_rv_spread", "breakeven")} | {"trend": c["metrics"]["trend"]} for c in cands]))
+                                                                  "max_contracts", "short_delta", "iv_rv_spread", "breakeven", "look_up")} | {"trend": c["metrics"]["trend"]} for c in cands]))
         if "DEBRIEF" in wake:
             print("  debrief: " + " | ".join(debrief(today, acct, day, queue=not a.dry)))
             day["debriefed"] = True
             jsave(day_file(today), day)
-        print("  -> follow docs/ops/desk-run.md; flush the sheet with: python3 run_desk.py queue")
+        print("  -> follow docs/ops/desk-run.md; sheet: python3 ops/sheet.py plan")
         return True
     else:
         print(f"QUIET {now:%a %H:%M} ET; market {'open' if clock.get('is_open') else 'closed'}; {len(spreads)} desk spread(s); heat ${heat:,.0f}" + "".join("; " + m for m in marks))
@@ -459,6 +488,10 @@ def cmd_execute(a):
     c = next((c for c in screen["candidates"] if isinstance(d, dict) and c["ticker"] == d.get("ticker") and c["strategy"] == d.get("strategy")), None)
     if os.path.exists(os.path.join(STATE, "HALT")):
         ok, why = False, ["kill switch (HALT) is on"]
+    if ok:      # dates are checked again: anything still unknown is a veto
+        blocked, unknown = events.check(c["ticker"], c["expiration"], today, events.load(), len(open_risk_rows(spreads, cfg)))
+        if blocked or unknown:
+            ok, why = False, blocked + unknown
     if ok and not window and not a.dry:
         ok, why = False, ["outside the trade window (last 30 minutes before the close)"]
     lever = f"${c['width']:g} wide, {abs(c['short_delta']):.2f} delta" if c else ""
@@ -497,6 +530,13 @@ def cmd_execute(a):
         book = jload(os.path.join(STATE, "book.json"), {})
         book[f"{c['short_symbol']}|{c['long_symbol']}"] = {"client_order_id": cid, "date": today.isoformat(), "credit": credit, "contracts": n, "scenario": vrp.scenario_key(c)}
         jsave(os.path.join(STATE, "book.json"), book)
+        held = open_risk_rows(spreads, cfg)
+        metrics._write("entries.jsonl", {"trade": cid, "strategy": c["strategy"], "trend": c["metrics"].get("trend"), "iv_rv": c["iv_rv_spread"], "dte": c["dte"],
+                                         "short_delta": c["short_delta"], "credit": credit, "width": c["width"], "max_loss": max_loss, "equity": equity,
+                                         "cap_frac": vrp.earned_risk_frac(closed_trades(), vrp.scenario_key(c), cfg)[0],
+                                         "heat_after": round(sum(s["max_loss"] for s in held) + max_loss, 2),
+                                         "same_sector": sum(s.get("sector") == c["sector"] for s in held), "expiry": c["expiration"],
+                                         "approved": d["decision"] == "APPROVE" and not d["binary_catalyst_detected"]})
         if d.get("strategy_id"):
             metrics.log_strategy(d["strategy_id"], d.get("strategy_name") or d["strategy_id"], cid)
         queue_rows("Orders & fills", order_row(today, cid, res["order_id"], legs_txt, n, res["ladder"][0], credit, "filled", res.get("filled_at"), "Desk entry"))

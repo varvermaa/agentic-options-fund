@@ -66,3 +66,11 @@ summary: Every task the portfolio-manager did: files read, steps, outcome, next 
 - Steps: client will deploy combinations of trades; primary metric is now winning strategies / closed strategies. Linked trades score as one result when the last one closes; closed trades cannot be regrouped.
 - Outcome: success (33 tests, live report works); no strategy closed yet
 - Next time: set `strategy_id` and `strategy_name` in the decision JSON whenever trades belong together.
+
+### 2026-12-22 - Six more metrics, agents own code, three hires
+- Scenario: n/a (operations)
+- Files read: antpaper/vrp.py, run_desk.py, ops/metrics.py, docs/ops/desk-run.md, all role cards
+- Steps: added return vs S&P, drawdown, profit factor, rule breaks, consistency, AI cost, with sheet logs and a formula Dashboard. Moved structure, risk and date checks, daily risk list, TEST exits, sheet rows and end of day into code. Hired data-analyst, data-engineer, data-scientist. Gave every Python file an owner.
+- Found: my notes made any Fed or CPI date a veto, which the client's directive does not say; appending to the sheet pushed formulas down; raw option days were not in the backup. All three fixed.
+- Outcome: success (44 tests, live dry run, 9 of 9 consistency cases); no strategy closed yet
+- Next time: compare written procedures with the client's own words before building on them.

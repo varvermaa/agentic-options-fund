@@ -5,6 +5,8 @@
   python3 ops/metrics.py session <seat> ok|fail <seconds> [note]  # the PM logs each LLM seat call (Python cannot see it)
   python3 ops/metrics.py strategy <id> <name> <trade_id>...       # group open trades into one strategy
   python3 ops/metrics.py miss <trade_id> <stage> <why>            # tag a trade hurt by a change the firm missed
+  python3 ops/metrics.py rule <trade_id> <rule> <why>             # tag a rule break the audit cannot see
+  python3 ops/metrics.py answer <seat> <case> APPROVE|VETO        # one consistency-test answer
 Logging never raises: a broken metric must not stop a trade or an exit.
 """
 import datetime as dt
@@ -21,7 +23,8 @@ DIR = os.path.join(HERE, "state", "metrics")
 # pipeline stage -> seat that owns it, in pipeline order
 STAGES = {"event-check": "event-analyst", "data": "quant-researcher", "risk-check": "risk-manager", "schedule": "code-engineer",
           "monitoring": "portfolio-manager", "price-gap": "risk-manager", "execution": "execution-trader"}
-SEATS = ["portfolio-manager", "quant-researcher", "risk-manager", "event-analyst", "code-engineer", "execution-trader", "crowd-panel"]
+SEATS = ["portfolio-manager", "quant-researcher", "risk-manager", "event-analyst", "code-engineer", "execution-trader", "crowd-panel",
+         "data-analyst", "data-engineer", "data-scientist"]
 PING_HOURS, PING_MIN, GRACE_MIN = range(10, 16), 35, 20
 MIN_BASELINE, MIN_CALLS = 50, 20
 MAX_FAIL_RATE, MAX_SLOW_RATE = 0.02, 0.10   # 5% of calls are over their own p95 by definition, so the alert is at twice that
@@ -123,7 +126,7 @@ def trades():
     """Every closed trade: {id, strategy, pnl net of fees, orders, test}."""
     out = []
     for i, r in enumerate(_read(os.path.join(HERE, "state", "desk", "closed.jsonl"))):
-        out.append({"id": r.get("id") or f"desk-{i}", "strategy": "desk " + ((r.get("scenario") or "unknown").split("|")[0]), "pnl": r["pnl"], "orders": 2})
+        out.append({"id": r.get("id") or f"desk-{i}", "strategy": "desk " + ((r.get("scenario") or "unknown").split("|")[0]), "pnl": r["pnl"], "orders": 2, "closed": r["date"]})
     for sleeve, p in (("ANT weekly", "state/state.json"), ("SPY weekly", "state/SPY/state.json")):
         try:
             closed = json.load(open(os.path.join(HERE, p))).get("closed", [])
@@ -131,11 +134,11 @@ def trades():
             closed = []
         for c in closed:
             out.append({"id": f"{sleeve} #{c['id']}", "strategy": f"{sleeve} {c.get('structure', '')}".strip(), "pnl": c["pnl"],
-                        "orders": 1 if c.get("exit_fill_source") == "settlement" else 2})
+                        "orders": 1 if c.get("exit_fill_source") == "settlement" else 2, "closed": c["closed"][:10]})
     for r in _read(os.path.join(HERE, "state", "TEST", "orders.jsonl")):
         if r.get("closes") and r.get("pnl") is not None:
             out.append({"id": r["closes"], "strategy": "test put_credit_spread" if r["legs"][0]["symbol"][-9] == "P" else "test call_credit_spread",
-                        "pnl": r["pnl"], "orders": 2})
+                        "pnl": r["pnl"], "orders": 2, "closed": r["time"][:10]})
     return out
 
 
@@ -354,9 +357,15 @@ if __name__ == "__main__":
     elif a[:1] == ["strategy"] and len(a) >= 4:
         for r in link(a[1], a[2], a[3:], open_trades(), rows("strategies.jsonl")):
             log_strategy(r["strategy_id"], r["name"], r["trade"])
+    elif a[:1] == ["answer"] and len(a) == 4 and a[1] in SEATS and a[3] in ("APPROVE", "VETO"):
+        _write("answers.jsonl", {"seat": a[1], "case": a[2], "answer": a[3]})
+    elif a[:1] == ["rule"] and len(a) >= 4:
+        _write("rule_breaks.jsonl", {"trade": a[1], "rule": a[2], "why": " ".join(a[3:])})
     elif a[:1] == ["miss"] and len(a) >= 4:
         log_miss(a[1], a[2], " ".join(a[3:]))
     elif a in ([], ["report"]):
+        import results
+        print(results.report())
         print(report())
     else:
         sys.exit(__doc__)

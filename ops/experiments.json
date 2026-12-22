@@ -1,0 +1,28 @@
+[
+ {
+  "id": "delta-017",
+  "registered": "2026-12-22",
+  "metric": "strategy success rate",
+  "change": {
+   "short_delta_target": 0.17
+  },
+  "hypothesis": "Selling further from the price (0.17 instead of 0.20 delta) wins more often; check that profit factor does not fall.",
+  "results": [
+   {
+    "run": "2026-12-22",
+    "days": 1,
+    "base": {
+     "closed": 0,
+     "open": 0,
+     "pnl": 0
+    },
+    "new": {
+     "closed": 0,
+     "open": 0,
+     "pnl": 0
+    },
+    "verdict": "not enough data: 0 and 0 closed trades, 20 needed on each side"
+   }
+  ]
+ }
+]

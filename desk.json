@@ -104,6 +104,7 @@
   "max_leg_spread_rel": 0.15,
   "min_credit_frac": 0.15,
   "slippage_frac": 0.25,
+  "require_support": true,
   "commission_per_contract": 0.65,
   "risk_per_trade_frac": 0.1,
   "max_heat_frac": 0.1,

@@ -135,6 +135,8 @@ def screen(snap, closes, today, cfg, name):
             lg = by_key.get((expiry, right, k_long))
             if not lg or not leg_ok(sh, cfg) or not leg_ok(lg, cfg):
                 continue
+            if cfg.get("require_support") and (sh["strike"] > lo20 if right == "P" else sh["strike"] < hi20):
+                continue    # D2: sell puts only below the 20-day low, calls only above the 20-day high
             credit_mid = mid(sh) - mid(lg)
             slip = cfg["slippage_frac"] * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"]))
             credit = round(credit_mid - slip, 2)
@@ -155,7 +157,7 @@ def screen(snap, closes, today, cfg, name):
                           "iv30": round(iv, 4), "rv30": round(rv, 4), "iv_rv_spread": round(spread, 4)})
             break  # one candidate per structure: the liquid strike nearest the target delta
     if strategies and not cands:
-        metrics["reasons"].append("no liquid strike pair passed the delta, bid-ask and credit checks")
+        metrics["reasons"].append("no liquid strike pair passed the delta, bid-ask, 20-day range and credit checks")
     return metrics, cands
 
 

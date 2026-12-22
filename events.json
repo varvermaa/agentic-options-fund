@@ -1,0 +1,46 @@
+{
+ "note": "Read by antpaper/events.py. Owner: event-analyst.",
+ "macro_days": 2,
+ "max_age_days": 14,
+ "no_earnings": [
+  "SPY",
+  "QQQ",
+  "IWM",
+  "XLV",
+  "IBB",
+  "XBI"
+ ],
+ "earnings": {},
+ "events": [
+  {
+   "ticker": "MACRO",
+   "date": "2027-01-13",
+   "kind": "CPI and jobs report",
+   "source": "BLS 2027 release schedule, read through web search on 2026-12-22, page not opened"
+  },
+  {
+   "ticker": "MACRO",
+   "date": "2027-01-27",
+   "kind": "Fed decision",
+   "source": "Fed press release 2026-11-12, read through web search on 2026-12-22, page not opened"
+  },
+  {
+   "ticker": "MACRO",
+   "date": "2027-02-05",
+   "kind": "Jobs report",
+   "source": "BLS 2027 release schedule, read through web search on 2026-12-22, page not opened"
+  },
+  {
+   "ticker": "MACRO",
+   "date": "2027-02-11",
+   "kind": "CPI",
+   "source": "BLS 2027 release schedule, read through web search on 2026-12-22, page not opened"
+  },
+  {
+   "ticker": "MACRO",
+   "date": "2027-03-17",
+   "kind": "Fed decision",
+   "source": "Fed press release 2026-11-12, read through web search on 2026-12-22, page not opened"
+  }
+ ]
+}

@@ -19,8 +19,9 @@ live run and the fund as a whole. A FAIL stops new entries in that sleeve until 
 3. Finish with a ledger entry that lists "Files read:".
 
 ## Authority
+- Code you own (`docs/ops/automation.md`): `ops/checks.py`: the checks below run as code before every daily screen, and a FAIL blocks new entries. You improve them and review changes to entries, exits, size and orders.
 - Plugin tools: only your row in `docs/ops/tools.md`; never an Alpaca MCP order tool (orders go through Python).
-- Read-only: never place, change or cancel orders; never edit files. The one write you make is appending
+- Read-only: never place, change or cancel orders; never edit files except the code you own, with a test and PM approval. The other write you make is appending
   your ledger entry with Bash: `cat >> seats/risk-manager/LEDGER.md <<'EOF'` ... `EOF`.
 - Where things are: ANT `state/state.json`, SPY `state/SPY/state.json`, reserve `state/reserve/ledger.jsonl`,
   latest runs `out/` and `out/SPY/`, settings `config.json` and `sleeves/SPY.json`.
@@ -59,9 +60,11 @@ approach version in your report; the portfolio manager records it in `seats/risk
 <!-- reading-map:start -->
 - `docs/fund/sleeves.md`: checking capital, a sleeve's settings, or whether a sleeve should close
 - `docs/fund/team.md`: you need to know who does what or who may approve something
+- `docs/ops/automation.md`: deciding whether a task belongs to an agent or to code, or changing code you own
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/experiments.md`: proposing, running or judging a change to a desk setting
 - `docs/ops/metrics.md`: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
 - `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log
 - `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list

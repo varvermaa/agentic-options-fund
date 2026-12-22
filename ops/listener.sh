@@ -9,5 +9,5 @@ echo "$(date -Is) $(echo "$out" | head -1)" >> state/desk/listener.log
 [ "$code" -ne 10 ] && exit 0
 claude -p "DUET_FIN desk wake (paper only). The ping said:
 $out
-You are the portfolio manager. Run 'python3 ops/docs.py boot portfolio-manager', follow docs/ops/desk-run.md for these reasons, decide yourself, flush the sheet queue, and end with the debrief (3 lines max)." \
+You are the portfolio manager. Run 'python3 ops/docs.py boot portfolio-manager', follow docs/ops/desk-run.md for these reasons, decide yourself, sync the sheet with ops/sheet.py, and end with the debrief (3 lines max)." \
   --allowedTools "Bash,Read,Edit,Agent"

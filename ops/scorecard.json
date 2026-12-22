@@ -9,6 +9,9 @@
     "event-analyst":    {"level": "sonnet:medium", "sprints": []},
     "code-engineer":    {"level": "sonnet:medium", "sprints": []},
     "execution-trader": {"level": "haiku:medium", "sprints": []},
-    "crowd-panel":      {"level": "haiku:low", "sprints": []}
+    "crowd-panel":      {"level": "haiku:low", "sprints": []},
+    "data-analyst":     {"level": "haiku:medium", "sprints": []},
+    "data-engineer":    {"level": "sonnet:medium", "sprints": []},
+    "data-scientist":   {"level": "opus:medium", "sprints": []}
   }
 }

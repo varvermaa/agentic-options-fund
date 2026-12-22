@@ -14,8 +14,8 @@ any host except the paper trading and market-data APIs.
 
 - **Desk v2 (30-45 DTE VRP credit spreads)** ([docs/rules/desk.md](docs/rules/desk.md)): trades only when 30-day implied vol beats
   realized vol by 3+ points; earned risk per trade (starts 0.5%, cap 10%), 10% total heat, one position per sector; exits at 50% profit, a 1.75x-credit stop or 7 DTE.
-  A deterministic ping (`run_desk.py`, exit code 0 = quiet, 10 = wake) runs every hour and starts the LLM team (catalyst analyst,
-  structure auditor, skeptical risk officer) only when a candidate, an exit or an alarm needs judgment, so quiet hours cost no tokens
+  A deterministic ping (`run_desk.py`, exit code 0 = quiet, 10 = wake) runs every hour and starts the LLM team
+  only when a candidate, an exit or an alarm needs judgment, so quiet hours cost no tokens
   ([ops/listener.sh](ops/listener.sh) does the same from plain cron). Every decision is logged to a Google Sheet.
 - **Three sleeves, $100k paper capital:** weekly SPY option spreads ($70k), weekly ANT option spreads ($5k), and a
   T-bill reserve in SGOV ($25k). The goal is to beat T-bills after costs and tax, or close.
@@ -33,7 +33,22 @@ any host except the paper trading and market-data APIs.
   about +0.9% to +1.3% a month after tax, vs +0.25% for T-bills. One caveat: the period was mostly rising.
   A bug caught along the way: dividend-adjusted closes made a strategy look like +15% a month.
 
+## What it is measured on
+
+Full definitions, alerts and limits: [docs/ops/metrics.md](docs/ops/metrics.md). A strategy is all trades deployed together for one idea.
+
+| Level | Metrics |
+|---|---|
+| Primary | Strategy success rate; return vs the S&P 500; biggest drop from peak; profit factor |
+| Secondary | Revenue per order, by strategy type; total revenue |
+| Guardrails | Losses from missed changes, by pipeline stage; agent health (failed sessions, failed calls, calls slower than p95); rule breaks; agent consistency; AI cost |
+
+`python3 ops/metrics.py report` prints them all. The client reads the same numbers on a Google Sheet dashboard built from formulas over the logs.
+
 ## The agent team
+
+Fixed steps are code; each agent owns part of that code and tunes it toward a metric ([docs/ops/automation.md](docs/ops/automation.md)).
+Changes to settings go through registered experiments ([docs/ops/experiments.md](docs/ops/experiments.md)).
 
 | Seat | Model (starting level) | Job |
 |---|---|---|
@@ -43,6 +58,9 @@ any host except the paper trading and market-data APIs.
 | Event analyst | Sonnet | Earnings, Fed, CPI and jobs dates from official sources |
 | Code engineer | Sonnet | Implements approved changes with tests |
 | Execution trader | Haiku | Fill quality, slippage, data quality |
+| Data scientist | Opus | Designs and judges experiments on the target metrics |
+| Data engineer | Sonnet | Market-data capture, quality, latency, backups |
+| Data analyst | Haiku | The client's Google Sheet: logs and dashboard |
 | Crowd panel | Haiku | Many cheap independent calls, as a sanity check only |
 
 Agents start with no memory. Each boots from its own small role card (`python3 ops/docs.py boot <seat>`) and keeps
@@ -67,12 +85,12 @@ generates [APPENDIX.md](APPENDIX.md). The appendix evolves: when a seat keeps re
 antpaper/      strategy rules, pricing, Alpaca client, execution ladder, paper ledger, learner
 run_daily.py   one daily run of a sleeve (live in the last 30 minutes before the close, else preview)
 allocate.py    T-bill reserve
-ops/           docs system, capability ladder, client report, dashboard data, test orders
+ops/           metrics, daily checks, data pipeline, experiments, sheet sync, docs system, capability ladder, client report, dashboard data, test orders
 research/      backtests on historical option prices
-docs/          charter, rules, playbook, research notes, procedures, lessons (L01-L11)
+docs/          charter, rules, playbook, research notes, procedures, lessons
 seats/         one folder per agent: ROLE.md, LEDGER.md, history.md
 .claude/agents subagent definitions (model, effort, tools) that boot from the role cards
-tests/         21 tests: rules, execution, learner, docs system
+tests/         rules, desk, execution, learner, metrics, docs system
 ```
 
 ## Run it

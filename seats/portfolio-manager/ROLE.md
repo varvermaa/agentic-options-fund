@@ -64,9 +64,12 @@ approach version in your report; the portfolio manager records it in `seats/port
 - `docs/fund/sleeves.md`: checking capital, a sleeve's settings, or whether a sleeve should close
 - `docs/fund/team.md`: you need to know who does what or who may approve something
 - `docs/ops/alpaca.md`: an Alpaca call fails, or keys or hosts need changing
+- `docs/ops/automation.md`: deciding whether a task belongs to an agent or to code, or changing code you own
+- `docs/ops/consistency-cases.md`: running the weekly agent consistency test
 - `docs/ops/daily-run.md`: running, checking or debugging the daily run, or writing the client debrief
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/experiments.md`: proposing, running or judging a change to a desk setting
 - `docs/ops/metrics.md`: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
 - `docs/ops/restore.md`: the project folder is missing or broken
 - `docs/ops/sheet-log.md`: writing to or reading the client's Google Sheet log

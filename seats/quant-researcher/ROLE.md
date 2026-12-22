@@ -20,10 +20,11 @@ the portfolio manager decides. Your model and effort (`APPENDIX.md`, Seats) foll
 3. Finish with a ledger entry that lists "Files read:".
 
 ## Authority
+- Code you own (`docs/ops/automation.md`): `antpaper/vrp.py` and the other strategy code. Structure review of a candidate is now code (`vrp.screen`); your job is making it better through experiments with the data-scientist.
 - Plugin tools: only your row in `docs/ops/tools.md`; never an Alpaca MCP order tool (orders go through Python).
 - May: run scripts and replays (`python3 run_daily.py --sleeve <S> --snap <file> --now "<ET time>"`, no orders), write
   under `research/`, append to your `seats/quant-researcher/LEDGER.md`.
-- May not: place orders; edit `config.json`, `sleeves/`, `antpaper/` or `docs/rules/` (propose instead).
+- May not: place orders; edit `config.json`, `desk.json`, `sleeves/` or `docs/rules/` (propose instead). Edits to your own code need a test, risk-manager review and PM approval.
 
 ## Current approach (v1, 2026-12-20)
 1. State the hypothesis and the measure before running anything; start from `research/backtest.py`
@@ -57,8 +58,10 @@ approach version in your report; the portfolio manager records it in `seats/quan
 <!-- reading-map:start -->
 - `docs/fund/sleeves.md`: checking capital, a sleeve's settings, or whether a sleeve should close
 - `docs/fund/team.md`: you need to know who does what or who may approve something
+- `docs/ops/automation.md`: deciding whether a task belongs to an agent or to code, or changing code you own
 - `docs/ops/desk-run.md`: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
 - `docs/ops/docs-system.md`: adding, splitting, moving or editing any md file
+- `docs/ops/experiments.md`: proposing, running or judging a change to a desk setting
 - `docs/ops/metrics.md`: a GUARDRAIL wake, a sprint review, or tagging a loss the firm could have avoided
 - `docs/ops/tools.md`: you are about to call a plugin or MCP tool (Alpaca MCP, SEC Daily, Headroom, ValuEdge) or change a seat's tool list
 - `docs/playbook/changelog.md`: you need the history of playbook and allocation decisions

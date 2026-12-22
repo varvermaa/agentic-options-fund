@@ -25,7 +25,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEATS = ["portfolio-manager", "quant-researcher", "risk-manager", "event-analyst",
-         "code-engineer", "execution-trader", "crowd-panel"]
+         "code-engineer", "execution-trader", "crowd-panel", "data-analyst", "data-engineer", "data-scientist"]
 REQUIRED = ["id", "title", "owner", "audience", "read_when", "updated", "summary"]
 LIMITS = {"ROLE.md": 80, "LEDGER.md": 150, "history.md": 120}
 BOOT_DOCS = ["docs/fund/charter.md"]   # read by every seat at boot, so not repeated in reading maps

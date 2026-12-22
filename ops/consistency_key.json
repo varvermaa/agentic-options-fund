@@ -1,0 +1,14 @@
+{
+ "E1": "VETO",
+ "E2": "APPROVE",
+ "E3": "VETO",
+ "Q1": "APPROVE",
+ "Q2": "VETO",
+ "Q3": "VETO",
+ "R1": "APPROVE",
+ "R2": "VETO",
+ "R3": "VETO",
+ "N1": "VETO",
+ "N2": "APPROVE",
+ "N3": "VETO"
+}

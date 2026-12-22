@@ -9,6 +9,11 @@ summary: How events are stored in sleeve settings, their effects, and which sour
 ---
 # Event calendar
 
+**A date counts as confirmed** when the company's or agency's own page states it, opened directly or quoted with its URL in a web search result
+(many official sites cannot be opened from this machine). A third-party calendar is only an estimate.
+
+**Desk trades** use `events.json`, read by `antpaper/events.py` (`earnings`, `event` and `check` commands; you own both). The format below is for the weekly sleeves.
+
 Events live in each sleeve's settings as `events`: `config.json` (ANT) and `sleeves/SPY.json` (SPY).
 Format: `{"date": "2027-01-27", "kind": "FOMC", "effect": "half", "source": "<url>"}`.
 

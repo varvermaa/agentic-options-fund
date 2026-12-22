@@ -22,7 +22,8 @@ summary: Per-seat allowlist of plugin tools, the ban on MCP order tools, and eac
 | event-analyst | SEC Daily `company_events`, `search_filings`, `compare_filings`, `read_filing`, `get_filing`, `company_financials`, `ipos`, `get_sec_news`; Alpaca MCP `get_calendar`, `get_clock`, `get_news`, `get_corporate_actions`; ValuEdge `get_stock_market_news`, `get_market_briefing` |
 | execution-trader | Alpaca MCP `get_orders`, `get_order_by_id`, `get_option_latest_quote`, `get_account_info`, `get_all_positions`, `get_clock` |
 | portfolio-manager | all of the above |
-| code-engineer, crowd-panel | none |
+| data-analyst | Google Sheets `get_values`, `get_spreadsheet`, `update_values`, `update_formulas`, `update_spreadsheet`, on the client's log sheet only |
+| code-engineer, crowd-panel, data-engineer, data-scientist | none |
 
 # Limits to know
 - **Alpaca MCP:** same paper account (PA378MV9Y). Use it as an independent second view next to the Python numbers; a mismatch is reported, not fixed.

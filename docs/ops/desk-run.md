@@ -1,11 +1,11 @@
 ---
 id: ops.desk-run
-title: Desk run: cheap ping, wake reasons, three-role review, sheet log
+title: Desk run: cheap ping, wake reasons, candidate review, sheet log
 owner: portfolio-manager
-audience: [portfolio-manager, risk-manager, event-analyst, quant-researcher, execution-trader]
+audience: [portfolio-manager, risk-manager, event-analyst, quant-researcher, execution-trader, data-analyst, data-engineer]
 read_when: a scheduled desk ping said WAKE, or you review a desk candidate or flush the sheet log
-updated: 2026-12-20
-summary: What to do for each wake reason: candidates, exit, alarm, debrief; the review prompts; flushing the queue to the Google Sheet.
+updated: 2026-12-22
+summary: What to do for each wake reason: candidates, exit, alarm, debrief; the candidate review; the sheet sync; end of day.
 ---
 # Desk run
 
@@ -14,28 +14,28 @@ decision: it prints `QUIET` (exit 0) and you end your turn. On `WAKE <reasons>` 
 
 | Reason | You do |
 |---|---|
-| CANDIDATES | Three-role review below, then `python3 run_desk.py execute state/desk/decision.json`. |
+| CANDIDATES | Review below, then `python3 run_desk.py execute state/desk/decision.json`. |
 | EXIT | An exit ran or failed on its own. Read the notes; an unfilled exit retries next ping. Nothing to approve. |
-| TEST_EXIT | A TEST spread hit a D7 exit (alert only). Close it: `python3 ops/test_trade.py close <client_order_id>`, log it, tell the client. |
+| TEST_EXIT | A TEST spread hit a D7 exit and the ping closed it (or tried). Tell the client; an unfilled close retries next ping. |
 | GUARDRAIL | Once a day at the screen. Read `python3 ops/metrics.py report`, fix the cause, and name it in the debrief (`docs/ops/metrics.md`). |
-| ALARM | Fix the cause first (unpaired leg, heat, drawdown, failed sleeve run). Ask risk-manager if unsure. |
+| ALARM | Fix the cause first (unpaired leg, heat, drawdown, failed sleeve run, failed risk check). `python3 ops/checks.py` repeats the checks. |
 | DEBRIEF | Relay the debrief lines the ping printed. |
 
-## Three-role review (only for candidates; one call per role, compact inputs)
-Use `Agent` with the seat's `subagent_type` if it exists, else `general-purpose` told to run `python3 ops/docs.py boot <seat>`.
-1. **event-analyst (catalyst dossier):** earnings, FDA, product keynotes, FOMC/CPI/PPI/NFP, news, sector contagion before the expiry.
-2. **quant-researcher (structure auditor):** strikes vs the 20-day low/high, trend, bid-ask and credit vs expected value.
-3. **risk-manager (skeptical CRO):** tail-gap risks; mandatory veto for any binary event before expiry, macro clustering, same-sector overlap.
-After each seat call log it: `python3 ops/metrics.py session <seat> ok|fail <seconds> <note>` (fail = error, timeout or no usable JSON).
-Each ends with the JSON decision (`ticker, strategy, expiration, short_strike, long_strike, decision, confidence_score 0-100,
-binary_catalyst_detected, sector, veto_reasons, concise_rationale`). You approve only if all three approve; write the merged
-JSON to `state/desk/decision.json`. Trades deployed together share a `strategy_id` and `strategy_name` in that JSON (`docs/ops/metrics.md`). If any official source cannot be opened, treat that event as unconfirmed and veto.
+## Review of a candidate (code has already done structure, size, sector and known dates)
+1. If `look_up` is not empty: **event-analyst** finds the date on an official page and records it with `antpaper/events.py`. Not found = veto.
+2. **event-analyst** also reads the news on the ticker and its sector: FDA, product, regulator, index change, contagion, odd momentum.
+   Company events before expiry go into `events.json` as well (a veto).
+3. You argue against the trade once: what gap would hurt it most? Then APPROVE or VETO. Default is cash.
+Log the seat call: `python3 ops/metrics.py session event-analyst ok|fail <seconds> <note>`.
+Write the decision JSON (`ticker, strategy, expiration, short_strike, long_strike, decision, confidence_score 0-100, binary_catalyst_detected,
+sector, veto_reasons, concise_rationale`) to `state/desk/decision.json`. Trades deployed together share `strategy_id` and `strategy_name`.
+`execute` checks dates, size and limits again and refuses anything unknown.
 
-## Flush the Google Sheet log (log sheet id in `docs/ops/sheet-log.md`)
-`python3 run_desk.py queue` prints `{"appends": {tab: [rows]}, "updates": [...]}`. For each tab use `append_values`
-(range `'<tab>'!A1`) with its rows; for each update find the row whose column `match_col` equals `match`, then
-`update_values` the listed cells. Never write into (auto) columns. Then `python3 run_desk.py queue-clear`.
+**Macro (the client's directive):** Fed, CPI and jobs dates do not veto a trade by themselves. No second spread within 2 days before one.
+
+## Google Sheet (owner: data-analyst)
+`python3 ops/sheet.py plan` prints exact ranges; pass each to `update_values` unchanged; then `python3 ops/sheet.py done`. Never use append.
 
 ## End of day
-`python3 ops/docs.py rotate && python3 ops/docs.py build`; ledger entry; a lesson if anything went wrong or was learned;
-then push learnings: `git add -A && git commit -m "Learnings <date>" && git push origin main` (state/ and keys are git-ignored).
+Ledger entry, and a lesson if something went wrong. Then `python3 ops/pipeline.py eod`: tests, docs, backup, raw-data archive, secret scan,
+commit, push. Upload both `duet_fin_bundle_*` files of the day to artifact e92b84c5-0a18-4361-b898-9f42fa5f5e1d (`docs/ops/restore.md`).

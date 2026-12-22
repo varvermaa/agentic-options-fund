@@ -173,6 +173,12 @@ def build_snapshot(symbol, today, cfg, state_dir=None):
     snaps = option_snapshots(symbol, exp_gte, exp_lte, state_dir=state_dir)
     stock = stock_snapshot(symbol, state_dir=state_dir)
     hist, hist_feed = daily_closes(symbol, state_dir=state_dir)
+    snap, hist = parse_snapshot(symbol, today, snaps, stock, hist, hist_feed)
+    return snap, hist, {"option_snapshots": snaps, "stock_snapshot": stock, "bars": hist}
+
+
+def parse_snapshot(symbol, today, snaps, stock, hist, hist_feed):
+    """Raw Alpaca replies to (snapshot, history). No network, so saved days replay exactly (ops/experiment.py)."""
     from .data import OCC
     options, latest = [], None
     for sym, s in snaps.items():
@@ -202,8 +208,7 @@ def build_snapshot(symbol, today, cfg, state_dir=None):
             "source": f"Alpaca: option quotes feed=indicative (derived from OPRA), stock feed=iex, history feed={hist_feed}"}
     # today's partial bar must not count as a close
     hist = [h for h in hist if h["date"] < (asof.date().isoformat() if asof else today.isoformat())]
-    raw = {"option_snapshots": snaps, "stock_snapshot": stock, "bars": hist}
-    return snap, hist, raw
+    return snap, hist
 
 
 # ---------------------------------------------------------------- orders

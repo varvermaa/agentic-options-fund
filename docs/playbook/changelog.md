@@ -22,3 +22,7 @@ summary: Dated decisions about approaches and sleeves, with evidence.
 | 2026-12-20 | Client approved the 15-trade ladder; review 2027-01-21 to decide extending it to 40 | Prove the team for a month first |
 | 2026-12-20 | Desk universe 4 to 11: added NVDA, AMD, SPCX, AAPL, MSFT, TSLA, AMZN | Client: wider list. First dry screen: all 11 vetoed (AAPL closest at +1.8 pts, needs 3) |
 | 2026-12-20 | Desk universe 11 to 17: added health care XLV, IBB, XBI, LLY, UNH, JNJ | Client: look at medical stocks and indexes. First dry screen: LLY passes the volatility gap (+3.4) but its trend is mixed, so no trade |
+| 2026-12-22 | Fixed work moved from agents to code: structure, risk and date checks, daily risk list, TEST exits, sheet rows, end of day | Client rule: agents own and tune code. Reviews of a candidate drop from three agent calls to one |
+| 2026-12-22 | D8 corrected to the client's directive: Fed, CPI and jobs dates block a second spread within 2 days, not every trade | The notes said any event before expiry; nearly every 30-45 day trade spans a CPI date, so the desk could hardly ever trade |
+| 2026-12-22 | D2 support rule now enforced: short puts below the 20-day low, short calls above the 20-day high | In the client's directive, but only an agent checked it |
+| 2026-12-22 | Hired data-analyst, data-engineer, data-scientist | Client request |
