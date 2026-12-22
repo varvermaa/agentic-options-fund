@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 ET = ZoneInfo("America/New_York")
 DIR = os.path.join(HERE, "state", "metrics")
 # pipeline stage -> seat that owns it, in pipeline order
-STAGES = {"event-check": "event-analyst", "data": "quant-researcher", "risk-check": "risk-manager", "schedule": "code-engineer",
+STAGES = {"event-check": "event-analyst", "data": "data-engineer", "risk-check": "risk-manager", "schedule": "code-engineer",
           "monitoring": "portfolio-manager", "price-gap": "risk-manager", "execution": "execution-trader"}
 SEATS = ["portfolio-manager", "quant-researcher", "risk-manager", "event-analyst", "code-engineer", "execution-trader", "crowd-panel",
          "data-analyst", "data-engineer", "data-scientist"]

@@ -11,7 +11,7 @@ import json
 import os
 import subprocess
 import sys
-import tarfile
+import zipfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "ops")]
@@ -52,9 +52,9 @@ def eod(day):
     sh(sys.executable, "pack.py", f"duet_fin_bundle_{day}.json")
     files = sorted(glob.glob(os.path.join(RAW, f"{day:%Y%m%d}_*.gz")))
     if files:
-        with tarfile.open(os.path.join(HERE, f"duet_fin_bundle_raw_{day}.tar"), "w") as t:
+        with zipfile.ZipFile(os.path.join(HERE, f"duet_fin_bundle_raw_{day}.zip"), "w") as t:
             for f in files:
-                t.add(f, arcname=os.path.basename(f))
+                t.write(f, os.path.basename(f))
         print(f"ok   archived {len(files)} raw snapshots")
     clean, why = checks.secrets()
     if not (ok and clean):

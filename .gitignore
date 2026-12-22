@@ -8,4 +8,4 @@ __pycache__/
 bundle*.json
 duet_fin_bundle*.json
 ops/docs_changes.jsonl
-duet_fin_bundle*.tar
+duet_fin_bundle*.zip

@@ -51,7 +51,7 @@ Read success rate with revenue: credit spreads win often and small, and lose rar
 | Stage | Seat | Meaning |
 |---|---|---|
 | event-check | event-analyst | A known or published event was not found before entry |
-| data | quant-researcher | A quote or price was missing or stale |
+| data | data-engineer | A quote or price was missing or stale |
 | risk-check | risk-manager | A limit or red flag was passed over |
 | schedule | code-engineer | The hourly check did not run |
 | monitoring | portfolio-manager | The check ran but did not cover the position |
