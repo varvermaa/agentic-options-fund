@@ -422,14 +422,14 @@ def cmd_ping(a):
             wake.append("ALARM")
             notes += ["risk check FAIL, no new entries today: " + t for t in failed]
         if halted or failed:
-            vetoes, metrics = [{"ticker": u["symbol"], "sector": u["sector"], "metrics": {}, "reasons": ["kill switch (HALT) is on" if halted else "a daily risk check failed"], "code": "SCREEN"}
+            vetoes, seen = [{"ticker": u["symbol"], "sector": u["sector"], "metrics": {}, "reasons": ["kill switch (HALT) is on" if halted else "a daily risk check failed"], "code": "SCREEN"}
                                for u in cfg["universe"]], {}
         else:
-            cands, vetoes, metrics = screen_all(cfg, today, equity, spreads, a.dry)
+            cands, vetoes, seen = screen_all(cfg, today, equity, spreads, a.dry)
         if not a.dry:
             queue_vetoes(today, vetoes)
             day.update(screened=True, candidates=[c["short_symbol"] for c in cands])
-            jsave(os.path.join(STATE, f"screen_{today:%Y%m%d}.json"), {"candidates": cands, "vetoes": vetoes, "metrics": metrics})
+            jsave(os.path.join(STATE, f"screen_{today:%Y%m%d}.json"), {"candidates": cands, "vetoes": vetoes, "metrics": seen})
         if cands:
             wake.append("CANDIDATES")
         else:
@@ -438,7 +438,7 @@ def cmd_ping(a):
         if a.dry:
             print(json.dumps({"candidates": cands, "vetoes": [{k: v[k] for k in ("ticker", "code", "reasons")} for v in vetoes],
                               "metrics": {k: {x: (round(y, 4) if isinstance(y, float) else y) for x, y in m.items() if x != "reasons"}
-                                          for k, m in metrics.items()}}, indent=1))
+                                          for k, m in seen.items()}}, indent=1))
     if not a.dry:
         if window and day["screened"] and not day.get("guardrails"):
             day["guardrails"] = True

@@ -337,3 +337,40 @@ def test_every_python_file_has_an_owner():
     doc = open(os.path.join(HERE, "docs", "ops", "automation.md")).read()
     for p in glob.glob(os.path.join(HERE, "*.py")) + glob.glob(os.path.join(HERE, "antpaper", "*.py")) + glob.glob(os.path.join(HERE, "ops", "*.py")):
         assert f"`{os.path.relpath(p, HERE)}`" in doc, p
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_full_afternoon_ping(tmp_path, monkeypatch, capsys, fail):
+    """The 3:35 pm path end to end with a fake broker: checks, screen, event look-up, guardrails, wake reasons."""
+    import argparse
+    import checks
+    import metrics
+    import pipeline
+    import run_desk as rd
+    import test_trade
+    now = dt.datetime.now(rd.ET)
+    monkeypatch.setattr(rd, "STATE", str(tmp_path))
+    monkeypatch.setattr(metrics, "DIR", str(tmp_path / "m"))
+    monkeypatch.setattr(rd, "cfg_load", cfg_xyz)
+    monkeypatch.setattr(rd.alpaca, "account", lambda: {"equity": "100000", "last_equity": "100000"})
+    monkeypatch.setattr(rd.alpaca, "clock", lambda: {"is_open": True, "next_close": (now + dt.timedelta(minutes=20)).isoformat()})
+    monkeypatch.setattr(rd.alpaca, "positions", lambda: [])
+    monkeypatch.setattr(test_trade, "status", lambda: [])
+    monkeypatch.setattr(rd.subprocess, "run", lambda *a, **k: argparse.Namespace(returncode=0, stdout="ok", stderr=""))
+    monkeypatch.setattr(checks, "run", lambda *a: [(not fail, "reserve")])
+    monkeypatch.setattr(pipeline, "check", lambda *a: [])
+    exp = (now.date() + dt.timedelta(days=35)).isoformat()
+
+    def build(name, today, cfg):
+        if name != "XYZ":
+            raise ValueError("no data")
+        return snap(expiry=exp), [{"close": c} for c in closes()], {}
+    monkeypatch.setattr(rd.alpaca, "build_snapshot", build)
+    monkeypatch.setattr(rd.events, "load", lambda: {**CAL, "events": [{"ticker": "MACRO", "date": str(now.date() + dt.timedelta(days=20)), "kind": "CPI"}]})
+    assert rd.cmd_ping(argparse.Namespace(dry=False, screen_now=False))
+    out = capsys.readouterr().out
+    if fail:
+        assert "ALARM" in out and "no new entries today" in out and "CANDIDATES" not in out.splitlines()[0]
+    else:
+        assert "CANDIDATES" in out and "XYZ earnings date is not confirmed" in out
+    assert metrics.rows("equity.jsonl")[0]["equity"] == 100000
