@@ -84,9 +84,21 @@
      }
     ]
    }
+  ],
+  "Stop": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "d=$(TZ=America/New_York date +%Y%m%d); m=/tmp/duet_fin_clear_$d; [ ! -e \"$m\" ] && jq -e '.debriefed' /home/user/ant-paper/state/desk/day_$d.json >/dev/null 2>&1 && touch \"$m\" && echo '{\"systemMessage\": \"Trading day finished and saved. Type /clear now to drop this chat.\"}'; exit 0",
+      "timeout": 10
+     }
+    ]
+   }
   ]
  },
  "skillOverrides": {
   "update-config": "user-invocable-only"
- }
+ },
+ "autoCompactWindow": 150000
 }
