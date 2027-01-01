@@ -1,0 +1,10 @@
+{
+ "sample-spread-01": {
+  "name": "Sample spread",
+  "bet": "Selling volatility",
+  "how": "An invented rule.",
+  "status": "unproven",
+  "verdict": "invented",
+  "source": "records/experiments.json sample-spread-01"
+ }
+}

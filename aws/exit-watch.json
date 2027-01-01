@@ -1,0 +1,263 @@
+{
+ "AWSTemplateFormatVersion": "2010-09-09",
+ "Description": "Watches an Alpaca paper account for spreads that are due to close and raises an alert on its web page. It closes them when the published settings say so, and never opens one.",
+ "Parameters": {
+  "AlpacaKeyId": {
+   "Type": "String",
+   "NoEcho": true,
+   "AllowedPattern": "[A-Za-z0-9]+",
+   "Description": "Alpaca paper account key id"
+  },
+  "AlpacaSecretKey": {
+   "Type": "String",
+   "NoEcho": true,
+   "AllowedPattern": "[A-Za-z0-9]+",
+   "Description": "Alpaca paper account secret key"
+  }
+ },
+ "Resources": {
+  "Keys": {
+   "Type": "AWS::SecretsManager::Secret",
+   "Properties": {
+    "SecretString": {
+     "Fn::Sub": "{\"id\":\"${AlpacaKeyId}\",\"key\":\"${AlpacaSecretKey}\"}"
+    }
+   }
+  },
+  "Logs": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 14
+   },
+   "DeletionPolicy": "Delete",
+   "UpdateReplacePolicy": "Delete"
+  },
+  "Store": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "BlockPublicPolicy": true,
+     "IgnorePublicAcls": true,
+     "RestrictPublicBuckets": true
+    },
+    "BucketEncryption": {
+     "ServerSideEncryptionConfiguration": [
+      {
+       "ServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    }
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "CheckerRole": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "Policies": [
+     {
+      "PolicyName": "only-what-it-needs",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+         ],
+         "Resource": {
+          "Fn::GetAtt": [
+           "Logs",
+           "Arn"
+          ]
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "secretsmanager:GetSecretValue",
+         "Resource": {
+          "Ref": "Keys"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "s3:PutObject",
+         "Resource": {
+          "Fn::Sub": "${Store.Arn}/*"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "s3:GetObject",
+         "Resource": {
+          "Fn::Sub": "${Store.Arn}/learnings/*"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:PutItem",
+          "dynamodb:Scan"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-*"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "ce:GetCostAndUsage",
+         "Resource": "*"
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "amplify:CreateDeployment",
+          "amplify:StartDeployment"
+         ],
+         "Resource": {
+          "Fn::Sub": "arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d2id3vvxoxl2hp/*"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "Checker": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Description": "Watches an Alpaca paper account for spreads that are due to close and raises an alert on its web page. It closes them when the published settings say so, and never opens one.",
+    "Runtime": "python3.13",
+    "Architectures": [
+     "arm64"
+    ],
+    "MemorySize": 512,
+    "Timeout": 300,
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "CheckerRole",
+      "Arn"
+     ]
+    },
+    "Code": {
+     "ZipFile": "import contextlib\nimport datetime as dt\nimport io\nimport json\nimport os\nimport shutil\nimport subprocess\nimport sys\nimport tarfile\nimport tempfile\nimport time\nimport urllib.request\nfrom pathlib import Path\nfrom typing import Any\n\nimport boto3  # type: ignore[import-not-found]\n\ntype Keys = dict[str, str]\n\n\ndef published_code(work: Path) -> Path:\n    copy = work / \"code\"\n    if not copy.is_dir() or time.time() - copy.stat().st_mtime > 600:\n        work.mkdir(parents=True, exist_ok=True)\n        fresh = Path(tempfile.mkdtemp(dir=work))\n        try:\n            with urllib.request.urlopen(os.environ[\"CODE_URL\"], timeout=30) as reply, tarfile.open(fileobj=io.BytesIO(reply.read())) as archive:\n                archive.extractall(fresh, filter=\"data\")\n            shutil.rmtree(copy, ignore_errors=True)\n            fresh.rename(copy)\n            os.utime(copy)\n        except Exception:\n            if not copy.is_dir():\n                raise\n        finally:\n            shutil.rmtree(fresh, ignore_errors=True)\n    return next(copy.glob(\"*/ops/aws_tasks.py\")).parent.parent\n\n\ndef python(work: Path, script: list[str], seconds: int, extra: Keys) -> Any:\n    code = published_code(work)\n    env = {**os.environ, **extra, \"PYTHONTZPATH\": f\"/usr/share/zoneinfo:{code}/aws/zoneinfo\"}\n    return subprocess.run([sys.executable, *script], cwd=code, env=env, capture_output=True, text=True, timeout=seconds)\n\n\ndef masked(text: str, keys: Keys) -> str:\n    for value in keys.values():\n        text = text.replace(value, \"***\")\n    return text\n\n\ndef run(work: Path, mode: str, keys: Keys) -> dict[str, Any]:\n    published_code(work)\n    copy = work / \"learnings.tar.gz\"\n    copy.unlink(missing_ok=True)\n    with contextlib.suppress(Exception):\n        copy.write_bytes(boto3.client(\"s3\").get_object(Bucket=os.environ[\"BUCKET\"], Key=f\"learnings/{copy.name}\")[\"Body\"].read())\n    done = python(work, [\"ops/aws_tasks.py\", mode], 240, {\"APCA_API_KEY_ID\": keys[\"id\"], \"APCA_API_SECRET_KEY\": keys[\"key\"]})\n    if done.returncode:\n        error = (done.stderr.strip().splitlines() or [\"no output\"])[-1]\n        raise RuntimeError(f\"ops/aws_tasks.py failed: {masked(error, keys)[:300]}\")\n    return dict(json.loads(done.stdout))\n\n\ndef alert(key: str, text: str, keys: Keys) -> bool:\n    now = dt.datetime.now(dt.UTC)\n    row = {\"alert_id\": f\"{now.date()} {masked(key, keys)[:300]}\", \"time\": now.isoformat(timespec=\"seconds\"), \"text\": masked(text, keys)}\n    try:\n        boto3.resource(\"dynamodb\").Table(\"fund-alerts\").put_item(Item=row, ConditionExpression=\"attribute_not_exists(alert_id)\")\n        return True\n    except Exception as e:\n        if \"Conditional\" not in type(e).__name__:\n            print(type(e))\n        return False\n\n\ndef publish(work: Path) -> None:\n    with contextlib.suppress(Exception):\n        print(python(work, [\"ops/publish_page.py\"], 50, {}).stdout)\n\n\ndef save(files: list[Keys]) -> list[str]:\n    failed = []\n    for file in files:\n        try:\n            boto3.client(\"s3\").put_object(Bucket=os.environ[\"BUCKET\"], Key=file[\"name\"], Body=Path(file[\"path\"]).read_bytes())\n        except Exception:\n            failed.append(file[\"name\"])\n    return failed\n\n\ndef handler(event: dict[str, Any], context: object) -> str | None:\n    work = Path(os.environ.get(\"WORK_FOLDER\", \"/tmp/fund\"))\n    timed = event.get(\"source\") == \"schedule\"\n    keys = json.loads(boto3.client(\"secretsmanager\").get_secret_value(SecretId=os.environ[\"SECRET_ID\"])[\"SecretString\"])\n    try:\n        done = run(work, \"schedule\" if timed else \"test\", keys)\n    except Exception as e:\n        if alert(\"failed\", f\"The exit watcher failed: {e}\"[:400], keys):\n            publish(work)\n        raise\n    new = [alert(m[\"key\"], m[\"text\"], keys) for v in done.values() if type(v) is list for m in v if \"text\" in m]\n    lost = save(done.get(\"files\", []))\n    if lost:\n        new.append(alert(\"not saved\", f\"{len(lost)} files were not saved, such as {lost[0]}.\", keys))\n    if any(new):\n        publish(work)\n    return None if timed else f\"The exit watcher works. {done.get('summary', '')}\"\n"
+    },
+    "LoggingConfig": {
+     "LogGroup": {
+      "Ref": "Logs"
+     }
+    },
+    "Environment": {
+     "Variables": {
+      "SECRET_ID": {
+       "Ref": "Keys"
+      },
+      "CODE_URL": "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live",
+      "BUCKET": {
+       "Ref": "Store"
+      }
+     }
+    }
+   }
+  },
+  "ScheduleRole": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "scheduler.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "Policies": [
+     {
+      "PolicyName": "only-what-it-needs",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": "lambda:InvokeFunction",
+         "Resource": {
+          "Fn::GetAtt": [
+           "Checker",
+           "Arn"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "Schedule": {
+   "Type": "AWS::Scheduler::Schedule",
+   "Properties": {
+    "ScheduleExpression": "rate(5 minutes)",
+    "FlexibleTimeWindow": {
+     "Mode": "OFF"
+    },
+    "Target": {
+     "Arn": {
+      "Fn::GetAtt": [
+       "Checker",
+       "Arn"
+      ]
+     },
+     "RoleArn": {
+      "Fn::GetAtt": [
+       "ScheduleRole",
+       "Arn"
+      ]
+     },
+     "Input": "{\"source\": \"schedule\"}",
+     "RetryPolicy": {
+      "MaximumRetryAttempts": 0
+     }
+    }
+   }
+  },
+  "NoRetry": {
+   "Type": "AWS::Lambda::EventInvokeConfig",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "Checker"
+    },
+    "Qualifier": "$LATEST",
+    "MaximumRetryAttempts": 0
+   }
+  }
+ },
+ "Outputs": {
+  "FunctionName": {
+   "Value": {
+    "Ref": "Checker"
+   }
+  }
+ }
+}

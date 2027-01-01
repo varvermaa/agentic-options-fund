@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1b1b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Options Fund">
+<meta name="color-scheme" content="light dark">
+<title>Agentic Options Fund: a paper options fund run by AI agents</title>
+<meta name="description" content="Live results of a paper-money options fund run by AI agents: value against the S&amp;P 500, every trade with its profit or loss, and what it costs to run.">
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#fff;--side:#f7f7f7;--card:#fff;--ink:#111;--soft:#666;--line:#e8e8e8;--accent:#111;--other:#3f7fd6;--up:#0b7d45;--down:#c02f2f}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--side:#1b1b1b;--card:#141414;--ink:#f2f2f2;--soft:#a5a5a5;--line:#2e2e2e;--accent:#f2f2f2;--other:#78aef5;--up:#4cc98a;--down:#ff8a80}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,dl,dd{margin:0}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--other);outline-offset:2px}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+aside{background:var(--side);border-right:1px solid var(--line);padding:30px 22px}
+.stick{position:sticky;top:30px}
+.brand{font-size:16px;font-weight:700;line-height:1.3}
+.mode{margin:4px 0 26px;font-size:13px;color:var(--soft)}
+nav{display:grid;gap:2px}
+nav a{text-decoration:none;padding:7px 0;color:var(--soft)}
+nav a:hover{color:var(--ink)}
+nav .out{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+main{padding:44px 56px 72px;max-width:1120px;width:100%;min-width:0}
+.label,th,dt{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--soft)}
+.big{font-size:56px;font-weight:600;letter-spacing:-.03em;line-height:1.1;margin:6px 0}
+.soft{color:var(--soft)}.up{color:var(--up)}.down{color:var(--down)}
+section{margin-top:56px}
+h2{font-size:22px;font-weight:600;letter-spacing:-.01em;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+h3{font-size:15px;font-weight:600}
+.note{max-width:70ch;color:var(--soft);margin-top:14px}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px 30px;margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
+.figures dd,.facts dd{margin-top:2px}
+.figures dd{font-size:21px;font-weight:600}
+.figures small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px 24px}
+.facts dd{font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 16px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th.n,td.n{text-align:right;white-space:nowrap}
+th:last-child,td:last-child{padding-right:0}
+td small{display:block;color:var(--soft);font-size:13px}
+tr.total td{font-weight:600;border-bottom:0}
+.trades .line,.trades summary{display:grid;grid-template-columns:minmax(0,2.4fr) 1fr 1.1fr 1.1fr .8fr 20px;gap:16px;align-items:center}
+.trades .line{padding:12px 0;border-bottom:1px solid var(--line)}
+.trades .line.total{font-weight:600;border-bottom:0}
+.trades details{border-bottom:1px solid var(--line)}
+.trades summary{padding:14px 0;cursor:pointer;list-style:none}
+.trades summary::-webkit-details-marker{display:none}
+.trades summary::after{content:"+";color:var(--soft);font-size:19px;text-align:right}
+.trades details[open] summary::after{content:"\2212"}
+.trades .n{text-align:right;white-space:nowrap}
+.trades small{display:block;color:var(--soft);font-size:13px}
+.inside{padding:8px 0 30px;display:grid;gap:24px}
+.more{margin-top:22px}.more>summary{cursor:pointer;font-weight:600;padding:8px 0}
+svg{display:block;width:100%;overflow:visible;font-size:13px;fill:var(--ink);touch-action:pan-y}
+svg text{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.key{display:flex;gap:22px;flex-wrap:wrap;margin:26px 0 8px}
+.key span::before{content:"";display:inline-block;width:18px;height:3px;margin-right:8px;vertical-align:middle;background:var(--c)}
+form{display:grid;gap:18px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:20px 0}
+label{display:block;font-weight:600}
+select,input{width:100%;font:inherit;min-height:40px;accent-color:var(--accent);margin:0}
+select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+#example{display:grid;gap:20px}
+footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--soft)}
+footer a{margin-right:22px}
+[hidden]{display:none}
+@media (max-width:860px){
+.shell{display:block}html{scroll-padding-top:64px;-webkit-text-size-adjust:100%}aside,.stick{display:contents}.brand,.mode{background:var(--side);padding:0 max(20px,env(safe-area-inset-left))}.brand{padding-top:max(18px,env(safe-area-inset-top))}.mode{margin:0;padding-top:2px}
+nav{display:flex;gap:22px;overflow-x:auto;position:sticky;top:0;z-index:2;background:var(--side);border-bottom:1px solid var(--line);padding:0 max(20px,env(safe-area-inset-left));scrollbar-width:none}nav a,nav .out{white-space:nowrap;padding:12px 0;margin:0;border:0;min-height:46px}
+main{padding:28px max(20px,env(safe-area-inset-right)) 64px max(20px,env(safe-area-inset-left))}.more>summary{padding:12px 0}select,input{font-size:16px;min-height:46px}footer a{display:inline-block;padding:12px 0}.big{font-size:42px}section{margin-top:44px}
+.trades .line,.trades summary{grid-template-columns:minmax(0,1fr) auto 20px;gap:12px}.trades .wide{display:none}.trades .line.head{display:none}
+}
+@media (max-width:380px){th,td{padding-right:8px;font-size:14px}th{font-size:11px;letter-spacing:0}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside><div class="stick">
+  <h1 class="brand">Agentic Options Fund</h1>
+  <p class="mode">Paper money, no real trades</p>
+  <nav aria-label="Sections">
+    <a href="#overview">Overview</a><a href="#trades">Trades</a><a href="#scorecard">Scorecard</a><a href="#costs">Running costs</a><a href="#limits">Limits</a><a href="#log">Daily log</a><a href="#tool">Payoff tool</a>
+    <a class="out" href="https://github.com/varvermaa/agentic-options-fund/blob/main/docs/how-it-works.png">How it is built</a><a href="https://github.com/varvermaa/agentic-options-fund">Code on GitHub</a>
+  </nav>
+</div></aside>
+<main>
+  <p id="message" role="status">Loading the fund data…</p>
+  <div id="fund" hidden>
+    <div id="overview"><div id="head"></div><div id="history"></div></div>
+    <section id="trades"><h2>Trades</h2><div id="tradelist"></div></section>
+    <section id="holds"><h2>What the fund holds</h2><div id="holdings"></div></section>
+    <section id="scorecard"><h2>Scorecard</h2><div id="scores"></div></section>
+    <section id="costs"><h2>What it really costs to run</h2><div id="spent"></div></section>
+    <section id="limits"><h2>Limits</h2><div id="rules"></div></section>
+    <section id="news"><h2>Messages from AWS</h2><div id="alerts"></div></section>
+    <section id="log"><h2>Daily log</h2><div id="days"></div></section>
+  </div>
+  <section id="tool"><h2>Payoff tool</h2>
+    <p class="note">An example, not a real trade. Change the numbers to see what an option spread pays at expiry.</p>
+    <form id="try" onsubmit="return false">
+      <div><label for="right">Type</label><select id="right"><option value="P">Put spread</option><option value="C">Call spread</option></select></div>
+      <div><label for="side">Sold or bought</label><select id="side"><option value="sold">Sold (money received)</option><option value="bought">Bought (money paid)</option></select></div>
+      <div><label for="low">Lower strike: <output id="lowOut"></output></label><input type="range" id="low" min="50" max="149" value="95"></div>
+      <div><label for="high">Higher strike: <output id="highOut"></output></label><input type="range" id="high" min="51" max="150" value="100"></div>
+      <div><label for="price">Price per share: <output id="priceOut"></output></label><input type="range" id="price" min="0.05" step="0.05" value="1.5"></div>
+      <div><label for="count">Contracts: <output id="countOut"></output></label><input type="range" id="count" min="1" max="20" value="1"></div>
+    </form>
+    <div id="example"></div>
+  </section>
+  <footer><a href="https://github.com/varvermaa/agentic-options-fund/blob/main/docs/how-it-works.png">How it is built</a><a href="https://github.com/varvermaa/agentic-options-fund">Code on GitHub</a></footer>
+</main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const money = v => v == null ? 'unknown' : (v < -0.004 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const signed = v => (v > 0.004 ? '+' : '') + money(v);
+const price = v => '$' + +v.toFixed(2);
+const tone = v => v > 0.004 ? 'up' : v < -0.004 ? 'down' : '';
+const day = s => {
+  const d = new Date(s);
+  if (isNaN(d)) return s;
+  const o = {day: 'numeric', month: 'short', year: 'numeric'};
+  return d.toLocaleString('en-US', s.includes('T') ? {...o, hour: 'numeric', minute: '2-digit', timeZoneName: 'short'} : {...o, timeZone: 'UTC'});
+};
+function el(tag, text, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  if (cls) e.className = cls;
+  e.append(...kids);
+  return e;
+}
+function svg(tag, attrs, parent, text) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  parent?.append(e);
+  return e;
+}
+const facts = (list, cls = 'facts') => el('dl', null, cls, ...list.map(([k, v, c, note]) => el('div', null, null, el('dt', k), el('dd', v, c, ...(note ? [el('small', note)] : [])))));
+const watchers = new WeakMap();
+const sizes = new ResizeObserver(entries => entries.forEach(e => watchers.get(e.target)?.()));
+function responsive(box, draw) {
+  let width = 0;
+  watchers.set(box, () => {
+    if (box.clientWidth && box.clientWidth !== width) draw(width = box.clientWidth);
+  });
+  sizes.observe(box);
+}
+
+function payoffChart(points, breakEven, name) {
+  const pts = [...points].sort((a, b) => a.price - b.price);
+  const box = el('div'), readout = el('p', 'Touch or hover the chart to read a price.', 'soft');
+  readout.setAttribute('aria-live', 'polite');
+  if (pts.length < 2) return el('p', 'No chart data.', 'soft');
+  const lo = pts[0].price, hi = pts.at(-1).price;
+  const top = Math.max(0, ...pts.map(p => p.profit)), bottom = Math.min(0, ...pts.map(p => p.profit));
+  const flat = i => Math.abs(pts[i + 1].profit - pts[i].profit) < 0.02;
+  const strikes = pts.slice(1, -1).filter((p, i) => flat(i) !== flat(i + 1)).map(p => p.price);
+  const at = x => {
+    let i = 0;
+    while (i < pts.length - 2 && x > pts[i + 1].price) i++;
+    const a = pts[i], b = pts[i + 1];
+    return a.profit + (b.profit - a.profit) * (x - a.price) / (b.price - a.price || 1);
+  };
+  let current = (lo + hi) / 2;
+  responsive(box, width => {
+    const X = v => 4 + (v - lo) / (hi - lo || 1) * (width - 8);
+    const Y = v => 30 + (top - v) / (top - bottom || 1) * 160;
+    const root = svg('svg', {viewBox: `0 0 ${width} 300`, height: 300, role: 'img', tabindex: 0,
+      'aria-label': `${name}: profit or loss at expiry, from ${money(bottom)} to ${money(top)}. Break-even ${Number.isFinite(breakEven) ? price(breakEven) : 'none'}. Strikes ${strikes.map(price).join(' and ')}. Use arrow keys to read prices.`});
+    const zero = Y(0);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], parts = [a, b];
+      if (a.profit * b.profit < 0) parts.splice(1, 0, {price: a.price + (b.price - a.price) * a.profit / (a.profit - b.profit), profit: 0});
+      for (let j = 0; j < parts.length - 1; j++) {
+        const p = parts[j], q = parts[j + 1], colour = p.profit + q.profit >= 0 ? 'var(--up)' : 'var(--down)';
+        svg('polygon', {points: `${X(p.price)},${zero} ${X(p.price)},${Y(p.profit)} ${X(q.price)},${Y(q.profit)} ${X(q.price)},${zero}`, fill: colour, opacity: .16}, root);
+        svg('line', {x1: X(p.price), y1: Y(p.profit), x2: X(q.price), y2: Y(q.profit), stroke: colour, 'stroke-width': 3.5, 'stroke-linecap': 'round'}, root);
+      }
+    }
+    svg('line', {x1: 0, x2: width, y1: zero, y2: zero, stroke: 'var(--soft)', 'stroke-width': 1}, root);
+    const marks = [...strikes.map(v => [v, `Strike ${price(v)}`]), ...(Number.isFinite(breakEven) ? [[breakEven, `Break-even ${price(breakEven)}`]] : [])].sort((a, b) => a[0] - b[0]);
+    const rows = [];
+    for (const [v, label] of marks) {
+      if (v < lo || v > hi) continue;
+      const text = svg('text', {y: 0, 'text-anchor': 'middle'}, root, label);
+      document.body.append(root);
+      const w = text.getComputedTextLength() || label.length * 8.5;
+      root.remove();
+      const x = Math.min(width - w / 2, Math.max(w / 2, X(v)));
+      let row = 0;
+      while (rows[row] != null && x - w / 2 < rows[row] + 8) row++;
+      rows[row] = x + w / 2;
+      const y = 232 + row * 22;
+      text.setAttribute('x', x);
+      text.setAttribute('y', y);
+      const dot = v === breakEven;
+      root.insertBefore(svg('line', {x1: X(v), x2: X(v), y1: dot ? zero : 30, y2: y - 17, stroke: 'var(--soft)', 'stroke-dasharray': '3 4', opacity: .7}), root.firstChild);
+      if (dot) svg('circle', {cx: X(v), cy: zero, r: 5, fill: 'var(--ink)'}, root);
+    }
+    const side = v => Math.abs(pts[0].profit - v) < 0.02 ? {x: 4} : {x: width - 4, 'text-anchor': 'end'};
+    svg('text', {...side(top), y: Y(top) - 10, fill: 'var(--up)'}, root, signed(top));
+    svg('text', {...side(bottom), y: Y(bottom) + 21, fill: 'var(--down)'}, root, money(bottom));
+    svg('text', {x: 4, y: pts[0].profit < 0 ? zero - 6 : zero + 18}, root, '$0');
+    const cursor = svg('line', {y1: 30, y2: 190, stroke: 'var(--ink)', visibility: 'hidden'}, root);
+    const spot = svg('circle', {r: 6, fill: 'var(--card)', stroke: 'var(--ink)', 'stroke-width': 2.5, visibility: 'hidden'}, root);
+    const show = v => {
+      current = Math.min(hi, Math.max(lo, v));
+      const p = at(current);
+      for (const [k, val] of [['x1', X(current)], ['x2', X(current)]]) cursor.setAttribute(k, val);
+      spot.setAttribute('cx', X(current));
+      spot.setAttribute('cy', Y(p));
+      cursor.setAttribute('visibility', 'visible');
+      spot.setAttribute('visibility', 'visible');
+      readout.textContent = `At ${money(current)} per share: ${p > 0.004 ? 'profit ' : p < -0.004 ? 'loss ' : ''}${money(p)}`;
+      readout.className = tone(p);
+    };
+    const point = e => show(lo + (e.clientX - root.getBoundingClientRect().left - 4) / (width - 8) * (hi - lo));
+    root.addEventListener('pointermove', point);
+    root.addEventListener('pointerdown', point);
+    root.addEventListener('keydown', e => {
+      const step = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+      if (step) { e.preventDefault(); show(current + step * (hi - lo) / 50); }
+    });
+    box.replaceChildren(root);
+    root.setAttribute('height', 240 + Math.max(1, rows.length) * 22);
+    root.setAttribute('viewBox', `0 0 ${width} ${240 + Math.max(1, rows.length) * 22}`);
+  });
+  return el('div', null, null, el('p', 'Profit or loss at expiry, by share price', 'soft'), box, readout);
+}
+
+const figure = (v, unit) => v == null ? 'not known yet' : unit === 'percent' ? `${+(v * 100).toFixed(2)}%` : unit === 'dollars' ? money(v) : unit === 'ratio' ? v.toFixed(2) : String(v);
+const gain = v => v == null ? 'not known yet' : `${signed(v)} ${v > 0.004 ? 'profit' : v < -0.004 ? 'loss' : ''}`.trim();
+const cell = (text, cls, small) => el('td', text, cls, ...(small ? [el('small', small)] : []));
+function table(heads, rows) {
+  const numeric = heads.map(h => h.startsWith('#'));
+  const top = el('tr', null, null, ...heads.map((h, i) => el('th', h.replace('#', ''), numeric[i] ? 'n' : '')));
+  return el('div', null, 'scroll', el('table', null, null, el('thead', null, null, top), el('tbody', null, null, ...rows.map(r => el('tr', null, r.total ? 'total' : '', ...r.cells.map((c, i) => {
+    const [text, tint, small] = Array.isArray(c) ? c : [c];
+    return cell(text, `${numeric[i] ? 'n ' : ''}${tint || ''}`, small);
+  }))))));
+}
+const more = (title, body) => el('details', null, 'more', el('summary', title), body);
+
+function tradeRow(s) {
+  const open = s.status === 'open', test = s.id.endsWith('-TEST');
+  const pay = v => el('div', v == null ? 'not known yet' : signed(v), `n ${v == null ? 'soft' : tone(v)}`);
+  const none = () => el('div', '\u2013', 'n soft wide');
+  const wide = e => { e.classList.add('wide'); return e; };
+  const row = el('summary', null, null,
+    el('div', null, null, el('h3', test ? `${s.ticker} (test trade)` : s.ticker), el('small', s.legs)),
+    el('div', open ? 'Open' : 'Closed', 'wide', el('small', open ? `${s.days_left} days left` : day(s.closed))),
+    open ? pay(s.profit_now) : none(), open ? none() : pay(s.result), wide(el('div', s.fees == null ? '\u2013' : money(s.fees), 'n')));
+  const list = [[open ? 'Unrealized profit or loss' : 'Realized profit or loss', gain(open ? s.profit_now : s.result), tone(open ? s.profit_now : s.result)],
+    ['Broker fees', s.fees == null ? 'not known yet' : money(s.fees)], ['Contracts', s.contracts], [s.entry_per_share > 0 ? 'Received per share' : 'Paid per share', money(Math.abs(s.entry_per_share))],
+    ['Most it could make', signed(s.max_profit)], ['Most it could lose', money(s.max_loss)], ['Break-even', money(s.break_even)],
+    ['Opened', day(s.opened)], ...(open ? [] : [['Closed', s.closed ? day(s.closed) : 'not known yet']]), ['Expiry', day(s.expiry)]];
+  const item = el('details', null, null, row, el('div', null, 'inside', facts(list), payoffChart(s.payoff, s.break_even, s.ticker)));
+  item.open = open;
+  return item;
+}
+
+function trades(d) {
+  const order = s => (s.status === 'open' ? 'z' : '') + (s.closed || s.opened);
+  const list = [...d.spreads].sort((a, b) => order(b).localeCompare(order(a)));
+  const head = el('div', null, 'line head label', el('div', 'Trade'), el('div', 'Status'), el('div', 'Unrealized', 'n'), el('div', 'Realized', 'n'), el('div', 'Fees', 'n'), el('div'));
+  const fees = list.some(s => s.fees == null) ? null : list.reduce((t, s) => t + s.fees, 0);
+  const total = el('div', null, 'line total', el('div', 'Total'), el('div', null, 'wide'), el('div', d.unrealized == null ? '\u2013' : signed(d.unrealized), 'n wide'),
+    el('div', d.realized == null ? '\u2013' : signed(d.realized), `n ${tone(d.realized)}`), el('div', fees == null ? '\u2013' : money(fees), 'n wide'), el('div'));
+  const state = list.some(s => s.status === 'open') ? [] : [el('p', d.no_trade_reason || 'No trade is open.', 'note')];
+  return [...state, el('div', null, 'trades', head, ...list.map(tradeRow), ...(list.length ? [total] : [el('p', 'No trades yet.', 'note')])),
+    el('p', 'Profit and loss are after broker fees. Select a trade to see what it pays at expiry.', 'note'), more('The strategy now', el('div', null, null, el('p', d.strategy, 'note'), ...(d.paper_rule ? [el('p', d.paper_rule, 'note')] : [])))];
+}
+
+function historyChart(history, start) {
+  const days = history.filter(h => h.value != null).sort((a, b) => a.date.localeCompare(b.date));
+  if (days.length < 2) return el('p', 'The chart starts after the second trading day.', 'note');
+  const base = days.find(h => h.market != null), box = el('div'), percent = v => `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
+  const fund = days.map((h, i) => [i, (h.value / start - 1) * 100]);
+  const market = base ? days.map((h, i) => [i, h.market == null ? null : (h.market / base.market - 1) * 100]).filter(p => p[1] != null) : [];
+  const values = [0, ...fund.map(p => p[1]), ...market.map(p => p[1])];
+  const top = Math.max(...values) + .4, bottom = Math.min(...values) - .4;
+  responsive(box, width => {
+    const X = i => 4 + i / (days.length - 1) * (width - 60), Y = v => 10 + (top - v) / (top - bottom) * 200;
+    const root = svg('svg', {viewBox: `0 0 ${width} 244`, height: 244, role: 'img', 'aria-label': `Return since the start: the fund ${percent(fund.at(-1)[1])}${market.length ? `, the S&P 500 ${percent(market.at(-1)[1])}` : ''}.`});
+    svg('line', {x1: 0, x2: width, y1: Y(0), y2: Y(0), stroke: 'var(--line)'}, root);
+    for (const [list, colour] of [[market, 'var(--other)'], [fund, 'var(--accent)']]) {
+      if (!list.length) continue;
+      svg('polyline', {points: list.map(([i, v]) => `${X(i)},${Y(v)}`).join(' '), fill: 'none', stroke: colour, 'stroke-width': 2.5, 'stroke-linejoin': 'round'}, root);
+      list.forEach(([i, v]) => svg('title', {}, svg('circle', {cx: X(i), cy: Y(v), r: 4, fill: colour, opacity: list.length > 40 ? 0 : 1}, root), `${day(days[i].date)}: ${percent(v)}`));
+    }
+    const ends = [[fund.at(-1)[1], 'var(--accent)'], ...(market.length ? [[market.at(-1)[1], 'var(--other)']] : [])].map(([v, c]) => [v, c, Y(v) + 4]).sort((a, b) => a[2] - b[2]);
+    if (ends[1] && ends[1][2] - ends[0][2] < 16) ends[1][2] = ends[0][2] + 16;
+    for (const [v, colour, y] of ends) svg('text', {x: width, y, 'text-anchor': 'end', fill: colour}, root, percent(v));
+    svg('text', {x: 0, y: 238, fill: 'var(--soft)'}, root, day(days[0].date));
+    svg('text', {x: width - 56, y: 238, 'text-anchor': 'end', fill: 'var(--soft)'}, root, day(days.at(-1).date));
+    box.replaceChildren(root);
+  });
+  const key = (text, colour) => { const k = el('span', text); k.style.setProperty('--c', colour); return k; };
+  return el('div', null, null, el('p', null, 'key', key('Fund', 'var(--accent)'), ...(market.length ? [key('S&P 500, dividends included', 'var(--other)')] : [])), box);
+}
+
+function scores(d) {
+  if (!d.scorecard) return [el('p', 'The scorecard is not published yet.', 'note')];
+  const verdict = l => l.met == null ? '' : l.met ? 'Yes' : 'No';
+  const goal = l => l.target == null ? '' : l.id === 'biggest_drop' ? `no worse than ${figure(l.target, l.unit)}` : l.id === 'lead' ? 'above 0%' : `at least ${figure(l.target, l.unit)}`;
+  const out = [table(['Figure', '#Now', '#Target met'], d.scorecard.map(l => ({cells: [[l.name, '', goal(l) && `Target: ${goal(l)}`], figure(l.value, l.unit), [verdict(l), l.met == null ? '' : l.met ? 'up' : 'down']]})))];
+  if (d.strategies?.length) out.push(more('Results by type of trade', table(['Type', '#Closed', '#Won', '#Profit or loss'], d.strategies.map(s => ({cells: [s.name, s.closed, s.won, [signed(s.revenue), tone(s.revenue)]]})))));
+  const missed = (d.missed || []).filter(m => m.trades);
+  if (missed.length) out.push(more('Losses the fund could have avoided', table(['Cause', '#Trades', '#Profit or loss'], missed.map(m => ({cells: [m.cause, m.trades, [signed(m.dollars), tone(m.dollars)]]})))));
+  return out;
+}
+
+function costs(d) {
+  const c = d.running_costs, pretend = el('p', `These are real bills. Separately, the fund pays itself a pretend running cost out of its paper money: ${money(d.cost_paid)} so far. The next weekly payment is ${money(d.weekly_cost)}.`, 'note');
+  if (!c) return [pretend];
+  return [table(['Cost', `#Total since ${day(c.since)}`], [
+    {cells: [['Claude', '', `${money(c.claude_monthly)} a month`], money(c.claude)]},
+    {cells: [['AWS', '', c.aws_read_on ? `From the AWS bill read on ${day(c.aws_read_on)}, before free credit` : 'The bill has not been read yet'], figure(c.aws, 'dollars')]},
+    {total: true, cells: ['Total spent', figure(c.total, 'dollars')]},
+    {total: true, cells: [['Cost per completed trade', '', 'Total spent, divided by trades closed'], figure(c.per_trade, 'dollars')]}]), pretend];
+}
+
+function render(d) {
+  $('head').replaceChildren(el('p', 'Fund value', 'label'), el('p', money(d.value), 'big'),
+    el('p', `${signed(d.profit)} (${d.profit > 0 ? '+' : ''}${(d.profit / d.start_value * 100).toFixed(2)}%) since the start`, tone(d.profit)),
+    el('p', `Updated ${day(d.updated)}`, 'soft'),
+    facts([['Realized', d.realized == null ? 'not known yet' : signed(d.realized), tone(d.realized), 'closed trades, after fees'], ['Unrealized', d.unrealized == null ? 'not known yet' : signed(d.unrealized), tone(d.unrealized), 'open trades, after fees'],
+      ['Real cost to run', figure(d.running_costs?.total, 'dollars'), '', 'Claude and AWS so far'], ['Cost per trade', figure(d.running_costs?.per_trade, 'dollars'), '', 'per completed trade']], 'figures'));
+  $('history').replaceChildren(historyChart(d.history, d.start_value));
+  $('tradelist').replaceChildren(...trades(d));
+  $('holdings').replaceChildren(table(['Holding', '#Value', '#Share'], [...d.holdings.map(h => ({cells: [[h.name, '', h.what], money(h.value), `${(h.value / d.value * 100).toFixed(1)}%`]})), {total: true, cells: ['Total', money(d.value), '100%']}]));
+  $('scores').replaceChildren(...scores(d));
+  $('spent').replaceChildren(...costs(d));
+  const ladder = d.ladder?.length ? [more('How trade size grows with results', table(['Closed trades of one kind', '#Most risked per trade'], d.ladder.map(s => ({cells: [s.closed_trades || 'At the start', figure(s.risk, 'percent')]}))))] : [];
+  $('rules').replaceChildren(...(d.limits ? [table(['Limit', '#Setting'], d.limits.map(l => ({cells: [l.name, figure(l.value, l.unit)]}))), ...ladder] : [el('p', 'The limits are not published yet.', 'note')]));
+  const days = [...d.history].reverse();
+  const paper = d.paper_trades?.length ? [more(`Practice trades on paper records only (${d.paper_trades.length})`, table(['Trade', 'Opened', 'Closed', '#Profit or loss'],
+    d.paper_trades.map(t => ({cells: [[`${t.ticker} ${t.strikes}`, '', `${t.structure.replaceAll('_', ' ')}, ${t.setting}`], day(t.opened), t.closed ? day(t.closed) : 'open', t.result == null ? '\u2013' : [signed(t.result), tone(t.result)]]}))))] : [];
+  $('alerts').replaceChildren((d.alerts || []).length ? table(['When', 'What happened'], d.alerts.map(a => ({cells: [new Date(a.time).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}), a.text]}))) : el('p', 'Nothing in the last 7 days.'));
+  $('days').replaceChildren(table(['Day and decision', '#Fund value', '#SPY'], days.map(h => ({cells: [[day(h.date), '', h.decision], money(h.value), h.market == null ? '\u2013' : money(h.market)]}))), el('p', 'SPY is a fund that follows the S&P 500; its price is adjusted for dividends.', 'note'), ...paper);
+}
+
+let drawn;
+function example(e) {
+  const low = $('low'), high = $('high'), p = $('price');
+  if (+high.value <= +low.value) {
+    if (e?.target === high) low.value = +high.value - 1;
+    else high.value = +low.value + 1;
+  }
+  const lo = +low.value, hi = +high.value, width = hi - lo, count = +$('count').value;
+  p.max = (width - 0.05).toFixed(2);
+  const paid = +p.value, call = $('right').value === 'C', sold = $('side').value === 'sold', fees = 0.65 * 2 * count;
+  $('lowOut').textContent = price(lo);
+  $('highOut').textContent = price(hi);
+  $('priceOut').textContent = money(paid);
+  $('countOut').textContent = count;
+  const value = s => Math.min(width, Math.max(0, call ? s - lo : hi - s));
+  const profit = s => (sold ? paid - value(s) : value(s) - paid) * 100 * count - fees;
+  const margin = Math.max(width, 5);
+  const points = [lo - margin, lo, hi, hi + margin].map(s => ({price: s, profit: profit(s)}));
+  const a = points[1], b = points[2];
+  const even = a.profit * b.profit <= 0 ? lo + width * a.profit / (a.profit - b.profit) : null;
+  const sellHigh = call !== sold, kind = call ? 'call' : 'put';
+  const best = Math.max(a.profit, b.profit), worst = Math.min(a.profit, b.profit);
+  drawn && sizes.unobserve(drawn);
+  const chart = payoffChart(points, even ?? NaN, 'Example');
+  drawn = chart.children[1];
+  $('example').replaceChildren(
+    el('p', `Sell ${count} ${kind} at ${price(sellHigh ? hi : lo)}, buy ${count} ${kind} at ${price(sellHigh ? lo : hi)}.`),
+    facts([['Max profit', signed(best), tone(best)], ['Max loss', money(worst), tone(worst)], ['Break-even', even == null ? 'none' : money(even)]]),
+    chart);
+}
+$('try').addEventListener('input', example);
+example();
+
+const load = url => fetch(url, {cache: 'no-store'}).then(r => { if (!r.ok) throw 0; return r.json(); });
+load('./data.json')
+  .then(d => {
+    $('fund').hidden = false;
+    render(d);
+    $('message').hidden = true;
+  })
+  .catch(() => {
+    $('fund').hidden = true;
+    $('head').replaceChildren();
+    $('message').textContent = 'The fund data could not be loaded, so no figures are shown. Refresh the page or try again later.';
+  });
+</script>
+</body>
+</html>

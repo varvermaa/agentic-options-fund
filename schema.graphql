@@ -1,0 +1,526 @@
+directive @range(min: Float!, max: Float!) on FIELD_DEFINITION
+
+scalar Json
+
+enum Right { P C }
+enum Strategy { BULL_PUT_SPREAD BEAR_CALL_SPREAD }
+enum Verdict { APPROVE VETO }
+enum ReplyStatus { done question blocked }
+enum LessonStatus { trial trusted }
+enum IdeaStatus { new testing failed passed rejected adopted }
+enum StrategyStatus { waiting testing unproven failed rejected passed }
+enum ExitRule { TAKE_PROFIT STOP_LOSS DTE_EXIT }
+
+type Quote {
+  bid: Float!
+  ask: Float!
+}
+
+type Option {
+  symbol: String!
+  expiry: String!
+  right: Right!
+  strike: Float!
+  bid: Float!
+  ask: Float!
+  iv: Float
+  delta: Float
+}
+
+type Snapshot {
+  spot: Float!
+  asof: String
+  options: [Option!]!
+}
+
+type Candidate {
+  ticker: String!
+  sector: String!
+  strategy: Strategy!
+  expiration: String!
+  dte: Int!
+  short_strike: Float!
+  long_strike: Float!
+  short_symbol: String!
+  long_symbol: String!
+  short_delta: Float!
+  short_quote: [Float!]!
+  long_quote: [Float!]!
+  credit_mid: Float!
+  credit_limit: Float!
+  width: Float!
+  credit_frac: Float!
+  max_loss_per_contract: Float!
+  breakeven: Float!
+  pop_approx: Float!
+  short_vs_low20: Float
+  short_vs_high20: Float
+  iv30: Float!
+  rv30: Float!
+  iv_rv_spread: Float!
+  max_contracts: Int
+  look_up: [String!]
+  metrics: Json
+}
+
+type Decision {
+  ticker: String!
+  strategy: Strategy!
+  expiration: String!
+  short_strike: Float!
+  long_strike: Float!
+  decision: Verdict!
+  confidence_score: Float! @range(min: 0, max: 100)
+  binary_catalyst_detected: Boolean!
+  sector: String!
+  veto_reasons: [String!]!
+  concise_rationale: String!
+  strategy_id: String
+  strategy_name: String
+}
+
+type OpenRisk {
+  ticker: String!
+  sector: String!
+  max_loss: Float!
+  source: String
+}
+
+type Spread {
+  ticker: String!
+  sector: String!
+  expiry: String!
+  right: Right!
+  short_symbol: String!
+  long_symbol: String!
+  short_strike: Float!
+  long_strike: Float!
+  contracts: Int!
+  entry_credit: Float!
+  width: Float!
+  max_loss: Float!
+}
+
+type ClosedTrade {
+  scenario: String!
+  pnl: Float!
+  date: String
+  ticker: String
+  rule: ExitRule
+  contracts: Int
+}
+
+type Day {
+  screened: Boolean!
+  debriefed: Boolean!
+  actions: [String!]!
+  guardrail_note: String
+  next: String
+  ant: String
+  spy: String
+  reserve: String
+}
+
+type ScreenMetrics {
+  spot: Float
+  iv30: Float
+  rv30: Float
+  iv_rv_spread: Float
+  trend: String
+}
+
+type Veto {
+  ticker: String!
+  sector: String!
+  code: String!
+  reasons: [String!]!
+  metrics: ScreenMetrics!
+}
+
+type Event {
+  ticker: String!
+  date: String!
+  kind: String!
+  source: String
+}
+
+type EarningsDate {
+  date: String!
+  confirmed: Boolean!
+  checked: String!
+  source: String!
+}
+
+type EventCalendar {
+  note: String!
+  macro_days: Int!
+  max_age_days: Int!
+  no_earnings: [String!]!
+  earnings: Json!
+  events: [Event!]!
+}
+
+type Lesson {
+  id: String!
+  date: String!
+  seats: [String!]!
+  lesson: String!
+  evidence: String!
+  enforced_by: String
+  strategies: [String!]
+  retired: String
+  status: LessonStatus
+  proof: [String!]
+  proposed_by: String
+  challenged_by: String
+  retest: String
+}
+
+type Source {
+  title: String!
+  url: String!
+  read: String!
+}
+
+type Idea {
+  id: String!
+  date: String!
+  sources: [Source!]!
+  claim: String!
+  rule: String!
+  status: IdeaStatus!
+  note: String!
+}
+
+type WorkResult {
+  date: String!
+  seat: String!
+  task: String!
+  outcome: String!
+  next_time: String!
+}
+
+type RunTotals {
+  closed: Int!
+  open: Int!
+  pnl: Float!
+}
+
+type ExperimentResult {
+  run: String!
+  days: Int
+  base: RunTotals
+  new: RunTotals
+  verdict: String!
+}
+
+type Experiment {
+  id: String!
+  registered: String!
+  metric: String!
+  change: Json!
+  hypothesis: String!
+  results: [ExperimentResult!]!
+  strategies: [String!]
+}
+
+type StrategyRecord {
+  name: String!
+  bet: String!
+  how: String!
+  status: StrategyStatus!
+  verdict: String!
+  source: String!
+}
+
+type RefusedTrade {
+  id: String!
+  date: String!
+  ticker: String!
+  strategy: Strategy!
+  short_symbol: String!
+  long_symbol: String!
+  short_strike: Float!
+  long_strike: Float!
+  expiry: String!
+  credit: Float!
+  reason: String!
+  closed: String
+  rule: ExitRule
+  result: Float
+}
+
+type Mistake {
+  id: String!
+  date: String!
+  what: String!
+  warned_by: String
+}
+
+type Query {
+  day(date: String): Day
+  candidates(date: String, ticker: String): [Candidate!]!
+  lessons(seat: String, enforced_by_code: Boolean = false): [Lesson!]!
+  vetoes(date: String, ticker: String): [Veto!]!
+  closed(last: Int = 10, ticker: String): [ClosedTrade!]!
+  events(ticker: String): [Event!]!
+}
+
+type SeatTask {
+  goal: String!
+  done_when: String!
+  answer: Json!
+  context: Json
+  limits: Json
+  scenario: String
+  tickers: [String!]
+}
+
+type Evidence {
+  claim: String!
+  source: String!
+}
+
+type SeatReply {
+  id: String!
+  status: ReplyStatus!
+  evidence: [Evidence!]!
+  assumed: [String!]!
+  against: String!
+  answer: Json!
+  check: String!
+  confidence: Float! @range(min: 0, max: 100)
+  ask: [String!]
+  files_read: [String!]!
+  next_time: String!
+}
+
+enum LegSide { buy sell }
+enum SpreadStatus { open closed }
+
+type TradeLeg {
+  symbol: String!
+  side: LegSide!
+  intent: String!
+  price: Float!
+}
+
+type TradeRow {
+  order_id: String!
+  filled_at: String!
+  ticker: String!
+  contracts: Int!
+  net_per_share: Float!
+  opens: Boolean!
+  test: Boolean!
+  legs: [TradeLeg!]!
+}
+
+type PositionRow {
+  date: String!
+  symbol: String!
+  quantity: Float!
+  entry_price: Float!
+  value: Float!
+  profit: Float!
+  mid: Float
+}
+
+type ExitRow {
+  order_id: String!
+  opened_by: String!
+  date: String!
+  ticker: String!
+  legs: String!
+  contracts: Int!
+  entry_per_share: Float!
+  exit_per_share: Float!
+  fees: Float!
+  profit: Float!
+}
+
+type DecisionRow {
+  date: String!
+  ticker: String!
+  decision: String!
+  reason: String!
+}
+
+type BacktestRow {
+  experiment_id: String!
+  run: String!
+  verdict: String!
+  strategies: [String!]!
+}
+
+type ExperimentRow {
+  experiment_id: String!
+  registered: String!
+  metric: String!
+  hypothesis: String!
+  change: Json!
+  runs: Int!
+}
+
+type ExpenseRow {
+  order_id: String!
+  date: String!
+  week: String!
+  amount: Float!
+  fund: String!
+}
+
+type PayoffPoint {
+  price: Float!
+  profit: Float!
+}
+
+type WebSpread {
+  id: String!
+  ticker: String!
+  status: SpreadStatus!
+  legs: String!
+  opened: String!
+  closed: String
+  expiry: String!
+  contracts: Int!
+  entry_per_share: Float!
+  fees: Float!
+  max_profit: Float!
+  max_loss: Float!
+  break_even: Float!
+  payoff: [PayoffPoint!]!
+  profit_now: Float
+  days_left: Int
+  result: Float
+}
+
+type WebHolding {
+  name: String!
+  what: String!
+  value: Float!
+}
+
+type DayRow {
+  date: String!
+  value: Float!
+  low: Float
+  market: Float
+  decision: String
+  cash: Float
+  t_bills: Float
+  updated: String
+}
+
+type MissedRow {
+  trade: String!
+  cause: String!
+  dollars: Float!
+}
+
+type BillRow {
+  read_on: String!
+  since: String!
+  total: Float!
+}
+
+type PaperTradeRow {
+  trade_id: String!
+  ticker: String!
+  setting: String!
+  opened: String!
+  structure: String!
+  strikes: String!
+  expiry: String!
+  contracts: Int!
+  entry_per_share: Float!
+  status: SpreadStatus!
+  closed: String
+  result: Float
+}
+
+enum Unit { percent dollars count ratio }
+
+type ScoreLine {
+  id: String!
+  name: String!
+  value: Float
+  unit: Unit!
+  target: Float
+  met: Boolean
+}
+
+type StrategyResult {
+  name: String!
+  closed: Int!
+  won: Int!
+  revenue: Float!
+}
+
+type MissedLoss {
+  cause: String!
+  trades: Int!
+  dollars: Float!
+}
+
+type LimitLine {
+  id: String!
+  name: String!
+  value: Float!
+  unit: Unit!
+}
+
+type LadderStep {
+  closed_trades: Int!
+  risk: Float!
+}
+
+type RunningCosts {
+  since: String!
+  claude_monthly: Float!
+  claude: Float!
+  aws: Float
+  aws_read_on: String
+  total: Float
+  per_trade: Float
+}
+
+type AlertRow {
+  alert_id: String!
+  time: String!
+  text: String!
+}
+
+type LessonRow {
+  agent: String!
+  lesson_id: String!
+  lesson: String!
+  evidence: String!
+  status: String!
+  retest: String
+}
+
+type WebData {
+  updated: String!
+  value: Float!
+  start_value: Float!
+  profit: Float!
+  weekly_cost: Float!
+  cost_paid: Float!
+  strategy: String!
+  no_trade_reason: String
+  holdings: [WebHolding!]!
+  history: [DayRow!]!
+  spreads: [WebSpread!]!
+  paper_rule: String
+  scorecard: [ScoreLine!]!
+  strategies: [StrategyResult!]!
+  missed: [MissedLoss!]!
+  limits: [LimitLine!]!
+  ladder: [LadderStep!]!
+  paper_trades: [PaperTradeRow!]!
+  running_costs: RunningCosts!
+  alerts: [AlertRow!]!
+  realized: Float!
+  unrealized: Float
+}

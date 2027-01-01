@@ -1,0 +1,54 @@
+[
+ {
+  "id": "sample-spread-01",
+  "registered": "2026-12-21",
+  "metric": "an invented metric",
+  "change": {},
+  "hypothesis": "An invented hypothesis.",
+  "results": [
+   {
+    "run": "2026-12-22",
+    "verdict": "failed: invented"
+   }
+  ]
+ },
+ {
+  "id": "sample-spread-02",
+  "registered": "2026-12-21",
+  "metric": "an invented metric",
+  "change": {},
+  "hypothesis": "An invented hypothesis.",
+  "results": [
+   {
+    "run": "2026-12-22",
+    "verdict": "failed: invented"
+   }
+  ]
+ },
+ {
+  "id": "funds-trend-01",
+  "registered": "2026-12-21",
+  "metric": "an invented metric",
+  "change": {},
+  "hypothesis": "An invented hypothesis.",
+  "results": [
+   {
+    "run": "2026-12-22",
+    "verdict": "failed: invented"
+   }
+  ]
+ },
+ {
+  "id": "desk-replay-01",
+  "registered": "2026-12-21",
+  "metric": "an invented metric",
+  "change": {},
+  "hypothesis": "An invented hypothesis.",
+  "results": [
+   {
+    "run": "2026-12-22",
+    "verdict": "failed: invented"
+   }
+  ]
+ }
+]

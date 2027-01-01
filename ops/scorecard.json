@@ -1,0 +1,13 @@
+{
+  "seats": {
+    "quant-researcher": {"level": "opus:medium"},
+    "risk-manager": {"level": "sonnet:medium"},
+    "event-analyst": {"level": "sonnet:medium"},
+    "code-engineer": {"level": "sonnet:medium"},
+    "execution-trader": {"level": "haiku:medium"},
+    "crowd-panel": {"level": "haiku:low"},
+    "data-analyst": {"level": "haiku:medium"},
+    "data-engineer": {"level": "sonnet:medium"},
+    "data-scientist": {"level": "opus:medium"}
+  }
+}

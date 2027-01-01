@@ -1,0 +1,1 @@
+{"id": "AAPL-2027-02-05-360-365", "date": "2026-12-22", "ticker": "AAPL", "strategy": "BEAR_CALL_SPREAD", "short_symbol": "AAPL270205C00360000", "long_symbol": "AAPL270205C00365000", "short_strike": 360.0, "long_strike": 365.0, "expiry": "2027-02-05", "credit": 1.2, "reason": "earnings before expiry"}

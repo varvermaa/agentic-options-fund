@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learnings graph</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#17191d;--soft:#5d6470;--line:#c6cbd4;--hot:#2457d6;--loses:#c2362f;--unclear:#a86b00;--promising:#1d7f45;--early:#6b7280}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1c1f24;--text:#e8eaee;--soft:#9aa2ae;--line:#3a404a;--hot:#7aa2ff;--loses:#ff7b72;--unclear:#e3b341;--promising:#56d364;--early:#9aa2ae}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,sans-serif}
+header{padding:12px}
+h1{font-size:18px;margin:0 0 4px}
+header p{margin:0 0 8px;color:var(--soft)}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+select,button.plain{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;color:var(--soft);font-size:12px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:var(--c)}
+main{display:flex;align-items:flex-start;gap:12px;padding:0 12px 12px}
+#scroll{flex:1;min-width:0;overflow-x:auto}
+#board{position:relative;display:flex;gap:28px;min-width:860px}
+svg{position:absolute;left:0;top:0;pointer-events:none}
+path{fill:none;stroke:var(--line);stroke-width:1;opacity:.35}
+path.hot{stroke:var(--hot);stroke-width:1.6;opacity:.9}
+path.dim{opacity:.06}
+.column{flex:1 1 0;min-width:148px;display:flex;flex-direction:column;gap:6px;position:relative}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);margin:0}
+.node{font:inherit;text-align:left;color:var(--text);background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:8px;padding:5px 7px;cursor:pointer;overflow-wrap:anywhere;display:flex;flex-direction:column;justify-content:center}
+.node small{color:var(--c);font-weight:600;font-size:11px}
+.node.dim{opacity:.35}
+.node.picked{outline:2px solid var(--hot)}
+.hint{color:var(--soft);font-size:12px}
+aside{width:300px;flex:none;position:sticky;top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:calc(100vh - 24px);overflow:auto}
+aside h3{margin:0 0 4px;font-size:16px}
+aside dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0}
+aside dt{color:var(--soft)}
+aside dd{margin:0}
+aside .verdict{color:var(--c);font-weight:700}
+.loses{--c:var(--loses)}.unclear{--c:var(--unclear)}.promising{--c:var(--promising)}.early{--c:var(--early)}
+@media (max-width:899px){
+main{display:block;padding-bottom:46vh}
+#board{min-width:780px;gap:20px}
+.column{min-width:140px}
+aside{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:42vh;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.25)}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>What the backtests taught</h1>
+<p id="today"></p>
+<div class="filters">
+<select id="verdict" aria-label="Verdict"></select>
+<select id="bet" aria-label="Bet"></select>
+<select id="level" aria-label="Level"></select>
+<button class="plain" id="reset" type="button">Clear</button>
+</div>
+<div class="legend"><span class="loses">loses</span><span class="unclear">unclear</span><span class="promising">promising</span><span class="early">too early</span></div>
+<p class="hint">Tap a box to follow its paths. Tap a stock kind to show its stocks. Bigger box, more trades. On a phone, swipe sideways.</p>
+</header>
+<main>
+<div id="scroll"><div id="board"></div></div>
+<aside id="panel"></aside>
+</main>
+<script>
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const trades = [];
+for (let i = 0; i < D.trades.length; i += 7) {
+  const [s, m, x, month, r, h, mask] = D.trades.slice(i, i + 7);
+  trades.push({s, m, x, month, r, h, mask});
+}
+const kinds = [...new Set(D.stocks.map(s => s.kind))].sort();
+const keys = {
+  bet: t => D.strategies[t.s].bet,
+  strategy: t => D.strategies[t.s].name,
+  market: t => D.markets[t.m].name,
+  kind: t => D.stocks[t.x].kind,
+  stock: t => D.stocks[t.x].name,
+};
+const columns = [["bet", "Bet"], ["strategy", "Strategy"], ["market", "Market type"], ["kind", "Stock kind"], ["stock", "Stock"]];
+let picked = null;
+const open = new Set();
+
+function stats(list) {
+  const n = list.length;
+  if (!n) return {n, verdict: "too early"};
+  let sum = 0, won = 0, harsh = 0, known = 0;
+  for (const t of list) { sum += t.r; won += t.r > 0; if (t.h !== null) { harsh += t.h; known++; } }
+  const avg = sum / n, months = new Map();
+  for (const t of list) months.set(t.month, (months.get(t.month) || 0) + t.r - avg);
+  let t = 0;
+  if (months.size > 2) {
+    let spread = 0;
+    for (const v of months.values()) spread += v * v;
+    const error = Math.sqrt(months.size / (months.size - 1) * spread) / n;
+    if (error > 1e-12) t = avg / error;
+  }
+  const hard = known ? harsh / known : null;
+  let verdict = "unclear";
+  if (n < D.rules.minimum) verdict = "too early";
+  else if (hard !== null && avg > 0 && hard > 0 && t >= D.rules.t) verdict = "promising";
+  else if (hard !== null && hard < 0 && t <= -D.rules.t) verdict = "loses";
+  return {n, won: won / n, avg, harsh: hard, known, t, verdict};
+}
+
+function group(list, key) {
+  const out = new Map();
+  for (const t of list) { const k = key(t); if (!out.has(k)) out.set(k, []); out.get(k).push(t); }
+  return out;
+}
+
+function filtered() {
+  const level = $("level").value, bet = $("bet").value, verdict = $("verdict").value;
+  let list = trades.filter(t => (level === "" || t.mask & (1 << Number(level))) && (bet === "" || D.strategies[t.s].bet === bet));
+  if (verdict) {
+    const pair = t => t.s + "/" + t.m;
+    const good = new Set([...group(list, pair)].filter(([, q]) => stats(q).verdict === verdict).map(([k]) => k));
+    list = list.filter(t => good.has(pair(t)));
+  }
+  return list;
+}
+
+const pct = v => v === null || v === undefined ? "unknown" : (v >= 0 ? "+" : "") + (100 * v).toFixed(1) + "%";
+const plural = n => n + (n === 1 ? " trade" : " trades");
+const tone = v => v === "too early" ? "early" : v;
+
+function panel(list, nodes) {
+  const box = $("panel");
+  box.replaceChildren();
+  const node = picked && nodes.get(picked);
+  const chosen = node ? node.trades : list;
+  const s = stats(chosen);
+  box.className = tone(s.verdict);
+  box.append(el("h3", node ? node.name : "All trades shown"));
+  box.append(el("div", s.n ? s.verdict : "not tested", "verdict"));
+  const dl = el("dl");
+  const add = (k, v) => dl.append(el("dt", k), el("dd", v));
+  add("Trades", String(s.n));
+  if (s.n) {
+    add("Won", Math.round(100 * s.won) + "%");
+    add("Normal costs", pct(s.avg));
+    add("Harsh costs", pct(s.harsh) + (s.known && s.known < s.n ? ` (${s.known} of ${plural(s.n)})` : ""));
+    add("t by month", s.t.toFixed(1));
+  }
+  box.append(dl);
+  if (s.n && (s.verdict === "unclear" || s.verdict === "too early")) box.append(el("p", "Could be luck."));
+  if (!node) box.append(el("p", "Averages are profit divided by the most the trade could lose."));
+  if (node && node.type === "strategy") {
+    const info = D.strategies.find(x => x.name === node.name);
+    box.append(el("p", info.how), el("p", "Status: " + info.status + ". Record: " + info.verdict + "."));
+  }
+  if (node && node.type === "market") box.append(el("p", D.markets.find(x => x.name === node.name).maths));
+  if ($("level").value !== "") box.append(el("p", D.levels[Number($("level").value)].maths, "hint"));
+}
+
+function draw() {
+  const list = filtered();
+  const plain = $("level").value === "" && ($("verdict").value === "" || $("verdict").value === "too early");
+  const nodes = new Map();
+  const perColumn = columns.map(([type]) => {
+    const groups = group(list, keys[type]);
+    let names = [...groups.keys()].sort();
+    const listed = D.strategies.filter(x => ($("bet").value === "" || x.bet === $("bet").value) && plain && !trades.some(t => D.strategies[t.s].name === x.name));
+    if (type === "strategy") names = D.strategies.map(x => x.name).filter(name => groups.has(name) || listed.some(x => x.name === name));
+    if (type === "bet") names = [...new Set([...names, ...listed.map(x => x.bet)])].sort();
+    if (type === "stock") names = names.filter(name => open.has(D.stocks.find(x => x.name === name).kind));
+    return names.map(name => {
+      const node = {type, name, id: type + ":" + name, trades: groups.get(name) || []};
+      nodes.set(node.id, node);
+      return node;
+    });
+  });
+  if (picked && !nodes.has(picked)) picked = null;
+  const links = new Map();
+  const link = (a, b) => links.set(a + "|" + b, [a, b]);
+  for (const t of list) for (let i = 0; i < 4; i++) link(columns[i][0] + ":" + keys[columns[i][0]](t), columns[i + 1][0] + ":" + keys[columns[i + 1][0]](t));
+  for (const x of D.strategies) link("bet:" + x.bet, "strategy:" + x.name);
+  let hot = null, hotLinks = new Set();
+  if (picked) {
+    const node = nodes.get(picked);
+    hot = new Set([picked]);
+    for (const t of node.trades) {
+      const path = columns.map(([type]) => type + ":" + keys[type](t));
+      path.forEach((id, i) => { hot.add(id); if (i) hotLinks.add(path[i - 1] + "|" + id); });
+    }
+    if (node.type === "strategy" || node.type === "bet") {
+      for (const x of D.strategies) {
+        if (node.type === "strategy" ? x.name !== node.name : x.bet !== node.name) continue;
+        hot.add("bet:" + x.bet);
+        hot.add("strategy:" + x.name);
+        hotLinks.add("bet:" + x.bet + "|strategy:" + x.name);
+      }
+    }
+  }
+  const board = $("board");
+  board.replaceChildren();
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  board.append(svg);
+  const most = Math.max(1, ...[...nodes.values()].map(n => n.trades.length));
+  const buttons = new Map();
+  columns.forEach(([type, heading], i) => {
+    const column = el("div", undefined, "column");
+    column.append(el("h2", heading));
+    const shown = hot ? [...perColumn[i]].sort((a, b) => hot.has(b.id) - hot.has(a.id)) : perColumn[i];
+    for (const node of shown) {
+      const s = stats(node.trades);
+      const button = el("button", undefined, "node " + tone(s.verdict) + (hot && !hot.has(node.id) ? " dim" : "") + (node.id === picked ? " picked" : ""));
+      button.type = "button";
+      button.dataset.id = node.id;
+      button.style.minHeight = Math.round(40 + 44 * Math.sqrt(s.n / most)) + "px";
+      button.append(el("span", node.name), el("small", s.n ? s.verdict + " \u00b7 " + s.n : "not tested"));
+      button.addEventListener("click", () => tap(node));
+      column.append(button);
+      buttons.set(node.id, button);
+    }
+    if (type === "stock" && !shown.length) column.append(el("div", "Tap a stock kind to list its stocks.", "hint"));
+    board.append(column);
+  });
+  svg.setAttribute("width", board.scrollWidth);
+  svg.setAttribute("height", board.scrollHeight);
+  const base = board.getBoundingClientRect();
+  for (const [key, [a, b]] of links) {
+    const from = buttons.get(a), to = buttons.get(b);
+    if (!from || !to) continue;
+    const p = from.getBoundingClientRect(), q = to.getBoundingClientRect();
+    const x1 = p.right - base.left, y1 = p.top + p.height / 2 - base.top, x2 = q.left - base.left, y2 = q.top + q.height / 2 - base.top, mid = (x1 + x2) / 2;
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", `M${x1} ${y1}C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`);
+    if (hot) path.setAttribute("class", hotLinks.has(key) ? "hot" : "dim");
+    svg.append(path);
+  }
+  panel(list, nodes);
+}
+
+function tap(node) {
+  const again = picked === node.id;
+  picked = again ? null : node.id;
+  if (node.type === "kind") { if (again) open.delete(node.name); else open.add(node.name); }
+  draw();
+  if (picked) {
+    $("board").scrollIntoView({block: "start"});
+    const button = $("board").querySelector(".picked");
+    if (button && innerWidth < 900) $("scroll").scrollLeft = button.parentElement.offsetLeft;
+  }
+}
+
+function fill(id, all, options) {
+  const select = $(id);
+  for (const [value, label] of [["", all], ...options]) { const o = el("option", label); o.value = value; select.append(o); }
+  select.addEventListener("change", draw);
+}
+
+fill("verdict", "Every verdict", ["loses", "unclear", "promising", "too early"].map(v => [v, v]));
+fill("bet", "Every bet", D.bets.map(b => [b, b]));
+fill("level", "Every level", D.levels.map((b, i) => [String(i), b.name]));
+$("reset").addEventListener("click", () => { picked = null; open.clear(); for (const id of ["verdict", "bet", "level"]) $(id).value = ""; draw(); });
+$("today").textContent = "Latest market: " + D.today;
+addEventListener("resize", draw);
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# runtime data and caches (rebuilt by the code)
+state/
+out/
+__pycache__/
+.pytest_cache/
+*.json.gz
+bundle*.json
+duet_fin_bundle*.json
+.mypy_cache/
+.ruff_cache/
+duet_fin_bundle*.zip
+web/data.json
+# the private learnings never enter the public repository
+/records/
+/brain/
+learnings.tar.gz

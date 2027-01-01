@@ -1,0 +1,623 @@
+{
+ "fund-trades": {
+  "key": [
+   "order_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "TradeRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "order_id",
+    "filled_at",
+    "ticker",
+    "contracts",
+    "net_per_share",
+    "opens",
+    "test",
+    "legs"
+   ],
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "filled_at": {
+     "type": "string"
+    },
+    "ticker": {
+     "type": "string"
+    },
+    "contracts": {
+     "type": "integer"
+    },
+    "net_per_share": {
+     "type": "number"
+    },
+    "opens": {
+     "type": "boolean"
+    },
+    "test": {
+     "type": "boolean"
+    },
+    "legs": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/TradeLeg"
+     }
+    }
+   },
+   "$defs": {
+    "LegSide": {
+     "type": "string",
+     "enum": [
+      "buy",
+      "sell"
+     ]
+    },
+    "TradeLeg": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "symbol",
+      "side",
+      "intent",
+      "price"
+     ],
+     "properties": {
+      "symbol": {
+       "type": "string"
+      },
+      "side": {
+       "$ref": "#/$defs/LegSide"
+      },
+      "intent": {
+       "type": "string"
+      },
+      "price": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  }
+ },
+ "fund-positions": {
+  "key": [
+   "date",
+   "symbol"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "PositionRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "date",
+    "symbol",
+    "quantity",
+    "entry_price",
+    "value",
+    "profit"
+   ],
+   "properties": {
+    "date": {
+     "type": "string"
+    },
+    "symbol": {
+     "type": "string"
+    },
+    "quantity": {
+     "type": "number"
+    },
+    "entry_price": {
+     "type": "number"
+    },
+    "value": {
+     "type": "number"
+    },
+    "profit": {
+     "type": "number"
+    },
+    "mid": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "fund-exits": {
+  "key": [
+   "order_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "ExitRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "order_id",
+    "opened_by",
+    "date",
+    "ticker",
+    "legs",
+    "contracts",
+    "entry_per_share",
+    "exit_per_share",
+    "fees",
+    "profit"
+   ],
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "opened_by": {
+     "type": "string"
+    },
+    "date": {
+     "type": "string"
+    },
+    "ticker": {
+     "type": "string"
+    },
+    "legs": {
+     "type": "string"
+    },
+    "contracts": {
+     "type": "integer"
+    },
+    "entry_per_share": {
+     "type": "number"
+    },
+    "exit_per_share": {
+     "type": "number"
+    },
+    "fees": {
+     "type": "number"
+    },
+    "profit": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ "fund-decisions": {
+  "key": [
+   "date",
+   "ticker"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "DecisionRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "date",
+    "ticker",
+    "decision",
+    "reason"
+   ],
+   "properties": {
+    "date": {
+     "type": "string"
+    },
+    "ticker": {
+     "type": "string"
+    },
+    "decision": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "fund-backtests": {
+  "key": [
+   "experiment_id",
+   "run"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "BacktestRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "experiment_id",
+    "run",
+    "verdict",
+    "strategies"
+   ],
+   "properties": {
+    "experiment_id": {
+     "type": "string"
+    },
+    "run": {
+     "type": "string"
+    },
+    "verdict": {
+     "type": "string"
+    },
+    "strategies": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ },
+ "fund-experiments": {
+  "key": [
+   "experiment_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "ExperimentRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "experiment_id",
+    "registered",
+    "metric",
+    "hypothesis",
+    "change",
+    "runs"
+   ],
+   "properties": {
+    "experiment_id": {
+     "type": "string"
+    },
+    "registered": {
+     "type": "string"
+    },
+    "metric": {
+     "type": "string"
+    },
+    "hypothesis": {
+     "type": "string"
+    },
+    "change": {},
+    "runs": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ "fund-expenses": {
+  "key": [
+   "order_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "ExpenseRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "order_id",
+    "date",
+    "week",
+    "amount",
+    "fund"
+   ],
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "date": {
+     "type": "string"
+    },
+    "week": {
+     "type": "string"
+    },
+    "amount": {
+     "type": "number"
+    },
+    "fund": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "fund-days": {
+  "key": [
+   "date"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "DayRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "date",
+    "value"
+   ],
+   "properties": {
+    "date": {
+     "type": "string"
+    },
+    "value": {
+     "type": "number"
+    },
+    "low": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "market": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "decision": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cash": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "t_bills": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "updated": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "fund-paper-trades": {
+  "key": [
+   "trade_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "PaperTradeRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "trade_id",
+    "ticker",
+    "setting",
+    "opened",
+    "structure",
+    "strikes",
+    "expiry",
+    "contracts",
+    "entry_per_share",
+    "status"
+   ],
+   "properties": {
+    "trade_id": {
+     "type": "string"
+    },
+    "ticker": {
+     "type": "string"
+    },
+    "setting": {
+     "type": "string"
+    },
+    "opened": {
+     "type": "string"
+    },
+    "structure": {
+     "type": "string"
+    },
+    "strikes": {
+     "type": "string"
+    },
+    "expiry": {
+     "type": "string"
+    },
+    "contracts": {
+     "type": "integer"
+    },
+    "entry_per_share": {
+     "type": "number"
+    },
+    "status": {
+     "$ref": "#/$defs/SpreadStatus"
+    },
+    "closed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "result": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "$defs": {
+    "SpreadStatus": {
+     "type": "string",
+     "enum": [
+      "open",
+      "closed"
+     ]
+    }
+   }
+  }
+ },
+ "fund-missed": {
+  "key": [
+   "trade"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "MissedRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "trade",
+    "cause",
+    "dollars"
+   ],
+   "properties": {
+    "trade": {
+     "type": "string"
+    },
+    "cause": {
+     "type": "string"
+    },
+    "dollars": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ "fund-bills": {
+  "key": [
+   "read_on"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "BillRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "read_on",
+    "since",
+    "total"
+   ],
+   "properties": {
+    "read_on": {
+     "type": "string"
+    },
+    "since": {
+     "type": "string"
+    },
+    "total": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ "fund-alerts": {
+  "key": [
+   "alert_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "AlertRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "alert_id",
+    "time",
+    "text"
+   ],
+   "properties": {
+    "alert_id": {
+     "type": "string"
+    },
+    "time": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "fund-lessons": {
+  "key": [
+   "agent",
+   "lesson_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "LessonRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "agent",
+    "lesson_id",
+    "lesson",
+    "evidence",
+    "status"
+   ],
+   "properties": {
+    "agent": {
+     "type": "string"
+    },
+    "lesson_id": {
+     "type": "string"
+    },
+    "lesson": {
+     "type": "string"
+    },
+    "evidence": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "retest": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  }
+ }
+}
