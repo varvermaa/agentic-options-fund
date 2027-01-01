@@ -24,7 +24,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: git config --global user.name checks && git config --global user.email checks@users.noreply.github.com
-      - run: python3 ops/gate.py
+      - run: python3 fund.py gate
   release:
     needs: regression
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

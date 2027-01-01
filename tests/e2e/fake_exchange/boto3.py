@@ -36,10 +36,19 @@ def noted(call: str, **details: Any) -> None:
         f.write(json.dumps({"call": call, **details}) + "\n")
 
 
+class BadRequestException(Exception):
+    """What Amplify answers while the deployment before is still running."""
+
+
 class Hosting:
     def create_deployment(self, appId: str, branchName: str) -> dict[str, str]:
         if os.environ.get("PAGE_DOWN"):
             raise OSError("the page host is down")
+        refused = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("busy_times")
+        so_far = int(refused.read_text()) if refused.exists() else 0
+        if so_far < int(os.environ.get("PAGE_BUSY") or 0):
+            refused.write_text(str(so_far + 1))
+            raise BadRequestException("The last job was not finished")
         return {"jobId": "7", "zipUploadUrl": "https://uploads.s3.us-east-2.amazonaws.com/page.zip?signed=secret"}
 
     def start_deployment(self, appId: str, branchName: str, jobId: str) -> dict[str, Any]:

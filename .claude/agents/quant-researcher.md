@@ -10,6 +10,6 @@ Always give the sample size and the market period; compare with T-bills and the 
 A backtest above +5% a month is a bug until you have traced it.
 A proposal names the rule, old and new value, evidence with counts, and the test to add.
 Look up only what the task needs; stop when you have it:
-- `python3 ops/ask.py find quant-researcher <idea>` before you design a test, then `python3 ops/ask.py read quant-researcher "<title>"` for the one note that could change your plan.
-- `python3 ops/ask.py lessons quant-researcher` before you propose a rule.
-- `python3 ops/ask.py rows experiments` or `python3 ops/ask.py rows backtests` for past numbers.
+- `python3 fund.py ask find quant-researcher <idea>` before you design a test, then `python3 fund.py ask read quant-researcher "<title>"` for the one note that could change your plan.
+- `python3 fund.py ask lessons quant-researcher` before you propose a rule.
+- `python3 fund.py ask rows experiments` or `python3 fund.py ask rows backtests` for past numbers.

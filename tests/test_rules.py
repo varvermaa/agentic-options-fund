@@ -11,10 +11,10 @@ import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import broker, data, strategy
-from antpaper import pricing as px
+from trading import broker, data, strategy
+from trading import pricing as px
 
-CFG = json.load(open(os.path.join(HERE, "config.json")))
+CFG = json.load(open(os.path.join(HERE, "config", "config.json")))
 R = CFG["risk_free_rate"]
 
 
@@ -135,7 +135,7 @@ def test_runner_preview_then_live_then_once_per_day():
     hist = save(make_hist("2026-12-18", CLOSES), "h.json.gz")
     fri = save(make_raw(155.07, "2026-12-18 16:15:00", EXPS), "fri.json.gz")
     mon = save(make_raw(156.0, "2026-12-21 15:25:00", EXPS), "mon.json.gz")
-    run = lambda chain, now: subprocess.run([sys.executable, os.path.join(HERE, "run_daily.py"), "--chain", chain, "--history", hist,
+    run = lambda chain, now: subprocess.run([sys.executable, os.path.join(HERE, "trading", "weekly.py"), "--chain", chain, "--history", hist,
                                               "--now", now, "--state", os.path.join(tmp, "state"), "--out", os.path.join(tmp, "out")],
                                              capture_output=True, text=True, check=True).stdout
     out = run(fri, "2026-12-20 12:00")
@@ -160,8 +160,8 @@ if __name__ == "__main__":
 
 
 def test_price_ladder_rounds_toward_fill():
-    from antpaper import execute
-    cfg = json.load(open(os.path.join(HERE, "config.json")))
+    from trading import execute
+    cfg = json.load(open(os.path.join(HERE, "config", "config.json")))
     q = {"S": {"bid": 1.00, "ask": 1.20}, "B": {"bid": 0.40, "ask": 0.50}}
     legs = [{"symbol": "S", "side": "sell"}, {"symbol": "B", "side": "buy"}]
     assert execute.price_ladder(legs, q, cfg, closing=False) == [0.57, 0.53, 0.5]
@@ -171,8 +171,8 @@ def test_price_ladder_rounds_toward_fill():
 
 
 def test_execute_steps_then_fills(monkeypatch):
-    from antpaper import alpaca, execute
-    cfg = json.load(open(os.path.join(HERE, "config.json")))
+    from trading import alpaca, execute
+    cfg = json.load(open(os.path.join(HERE, "config", "config.json")))
     q = {"S": {"bid": 1.00, "ask": 1.20}, "B": {"bid": 0.40, "ask": 0.50}}
     legs = [{"symbol": "S", "side": "sell"}, {"symbol": "B", "side": "buy"}]
     sent, polls = [], {"n": 0}
@@ -191,8 +191,8 @@ def test_execute_steps_then_fills(monkeypatch):
 
 
 def test_execute_unfilled_cancels(monkeypatch):
-    from antpaper import alpaca, execute
-    cfg = json.load(open(os.path.join(HERE, "config.json")))
+    from trading import alpaca, execute
+    cfg = json.load(open(os.path.join(HERE, "config", "config.json")))
     q = {"S": {"bid": 1.00, "ask": 1.20}, "B": {"bid": 0.40, "ask": 0.50}}
     legs = [{"symbol": "S", "side": "sell"}, {"symbol": "B", "side": "buy"}]
     cancelled = []
@@ -207,8 +207,8 @@ def test_execute_unfilled_cancels(monkeypatch):
 def test_alpaca_snapshot_parsing(monkeypatch):
     import datetime as dt
 
-    from antpaper import alpaca
-    cfg = json.load(open(os.path.join(HERE, "config.json")))
+    from trading import alpaca
+    cfg = json.load(open(os.path.join(HERE, "config", "config.json")))
     snaps = {"ANT261231P00140000": {"latestQuote": {"bp": 2.1, "ap": 2.3, "t": "2026-12-21T20:39:59.123456789Z"},
                                     "greeks": {"delta": -0.22}, "impliedVolatility": 0.8},
              "XYZ261231P00140000": {"latestQuote": {"bp": 1, "ap": 2}}}
@@ -237,7 +237,7 @@ def test_event_calendar_blocks_or_halves():
 
 
 def test_learner_is_deterministic_and_learns(tmp_path):
-    from antpaper import learner
+    from trading import learner
     cfg = {**CFG, "lever_widths": [2, 5], "lever_deltas": [0.25]}
     b0 = learner.beliefs(cfg, str(tmp_path))
     assert all(v["mean"] == 0 for v in b0.values())
@@ -258,7 +258,7 @@ def test_runner_with_learner_and_shadows(tmp_path):
     chain = tmp_path / "c.json"; chain.write_text(json.dumps(raw))
     hist = tmp_path / "h.json"; hist.write_text(json.dumps(make_hist("2026-12-18", CLOSES)))
     st, out = tmp_path / "st", tmp_path / "out"
-    cmd = [sys.executable, os.path.join(HERE, "run_daily.py"), "--chain", str(chain), "--history", str(hist),
+    cmd = [sys.executable, os.path.join(HERE, "trading", "weekly.py"), "--chain", str(chain), "--history", str(hist),
            "--now", "2026-12-21 15:40", "--state", str(st), "--out", str(out)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
@@ -269,7 +269,7 @@ def test_runner_with_learner_and_shadows(tmp_path):
 
 
 def test_scenario_beliefs_and_retirement(tmp_path):
-    from antpaper import learner
+    from trading import learner
     cfg = {**CFG, "lever_widths": [2, 5], "lever_deltas": [0.25]}
     for _ in range(10):
         learner.log_reward(str(tmp_path), "d", "w5-d25", "live", {"pnl": -300, "max_loss": 300, "scenario": "sell|down"})

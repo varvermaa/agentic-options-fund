@@ -4,6 +4,7 @@ import datetime as dt
 import io
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -136,13 +137,18 @@ def fake_urlopen(request: urllib.request.Request | str, *_: Any, **__: Any) -> i
     if urllib.parse.urlparse(request.full_url).netloc.endswith(".amplifyapp.com"):
         assert request.get_method() == "GET"
         return published_file(request.full_url)
-    book = json.loads(BOOK.read_text())
+    before = BOOK.read_text()
+    book = json.loads(before)
     assert request.data is None or isinstance(request.data, bytes)
     try:
         reply = answer(book, request.get_method(), request.full_url, json.loads(request.data or b"{}"))
     except LookupError:
         raise urllib.error.HTTPError(request.full_url, 404, "not listed", None, io.BytesIO(b"{}")) from None  # type: ignore[arg-type]
-    BOOK.write_text(json.dumps(book))
+    after = json.dumps(book)
+    if after != before:
+        fresh = BOOK.with_name(f"exchange.{os.getpid()}.{threading.get_ident()}")
+        fresh.write_text(after)
+        fresh.replace(BOOK)
     return io.BytesIO(json.dumps(reply).encode())
 
 

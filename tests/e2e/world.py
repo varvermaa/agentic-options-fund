@@ -13,8 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 NOW = dt.datetime.now(ZoneInfo("America/New_York"))
 TODAY = NOW.date()
-CODE = ("antpaper", "aws", "ops", "sleeves", "run_desk.py", "run_daily.py", "allocate.py", "config.json", "desk.json", "events.json", "schema.graphql",
-        ".claude", "CLAUDE.md", "web")
+CODE = ("agents", "cloud", "config", "contracts", "memory", "quality", "reporting", "storage", "trading", "fund.py", "run_desk.py", ".claude", "CLAUDE.md")
 SAMPLE_RECORDS = ROOT / "tests/e2e/sample_records"
 SHORT_STRIKE, LONG_STRIKE, DAYS_TO_EXPIRY = 87, 82, 38
 NO_PREMIUM, WEEKLY_EXPIRY = 0.001, 7
@@ -81,7 +80,7 @@ class World:
         self.book["clock"] = {"is_open": True, "next_close": (NOW + dt.timedelta(minutes=minutes)).isoformat(), "next_open": day(1) + "T09:30:00-05:00"}
 
     def set_events(self, macro_in_days: int, company: list[dict[str, Any]] | None = None, earnings: dict[str, Any] | None = None) -> None:
-        path = self.folder / "events.json"
+        path = self.folder / "config/events.json"
         calendar = json.loads(path.read_text())
         macro = {"ticker": "MACRO", "date": day(macro_in_days), "kind": "CPI", "source": "test"}
         path.write_text(json.dumps({**calendar, "events": [macro, *(company or [])], "earnings": earnings or {}}))
@@ -139,14 +138,14 @@ class World:
 
     def decide(self, ticker: str, read_news: bool = True, search_brain: bool = True, **changes: Any) -> Result:
         if search_brain:
-            self.run("ops/brain.py", "recall", ticker)
+            self.run("memory/brain.py", "recall", ticker)
         if read_news:
-            self.run("ops/market.py", "news", ticker)
+            self.run("reporting/market.py", "news", ticker)
         decision = {"ticker": ticker, "strategy": "BULL_PUT_SPREAD", "expiration": day(DAYS_TO_EXPIRY), "short_strike": SHORT_STRIKE, "long_strike": LONG_STRIKE,
                     "decision": "APPROVE", "confidence_score": 70, "binary_catalyst_detected": False, "sector": "test", "veto_reasons": [], "concise_rationale": "test"}
         path = self.folder / "decision.json"
         path.write_text(json.dumps({**decision, **changes}))
-        return self.run("run_desk.py", "execute", str(path))
+        return self.run("fund.py", "execute", str(path))
 
     def desk_orders(self, prefix: str = "DESK-") -> list[dict[str, Any]]:
         return [o for o in self.book["orders"] if o.get("client_order_id", "").startswith(prefix)]

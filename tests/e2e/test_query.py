@@ -11,7 +11,7 @@ CLOSED = [{"date": day(-i), "ticker": ticker, "scenario": "s", "pnl": pnl, "rule
 
 
 def ask(world: World, query: str) -> Any:
-    result = world.run("ops/query.py", query)
+    result = world.run("reporting/query.py", query)
     assert result.code == 0, result.text
     return json.loads(result.text)
 
@@ -58,5 +58,5 @@ def test_missing_records_are_empty_not_an_error(world: World) -> None:
 
 @pytest.mark.parametrize("query", ["{ day { secret } }", "mutation { day { actions } }", '{ day(date: "../../alpaca_key_id") { actions } }'])
 def test_a_bad_query_fails_with_a_message(world: World, query: str) -> None:
-    result = world.run("ops/query.py", query)
+    result = world.run("reporting/query.py", query)
     assert result.code != 0 and result.text and "Traceback" not in result.text

@@ -9,7 +9,7 @@ duet_fin_bundle*.json
 .mypy_cache/
 .ruff_cache/
 duet_fin_bundle*.zip
-web/data.json
+reporting/page/data.json
 # the private learnings never enter the public repository
 /records/
 /brain/

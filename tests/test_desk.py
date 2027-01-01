@@ -8,9 +8,9 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from antpaper import vrp
+from trading import vrp
 
-CFG = json.load(open(os.path.join(HERE, "desk.json")))
+CFG = json.load(open(os.path.join(HERE, "config", "desk.json")))
 TODAY = dt.date(2026, 12, 21)
 EXP = (TODAY + dt.timedelta(days=35)).isoformat()
 
@@ -66,7 +66,7 @@ def test_spreads_from_positions_pairs_and_alarms():
 
 
 def test_earned_sizing_ladder():
-    cfg = json.load(open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "desk.json")))
+    cfg = json.load(open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "config/desk.json")))
     k = "BULL_PUT_SPREAD|up"
     t = lambda *p: [{"scenario": k, "pnl": x} for x in p]
     assert vrp.earned_risk_frac([], k, cfg)[0] == 0.02
@@ -83,7 +83,7 @@ def test_earned_sizing_ladder():
 
 def test_test_spreads_are_watched():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "ops"))
-    from ops import test_trade
+    from trading import test_trade
     s, l = "ANT261231P00143000", "ANT261231P00138000"
     rec = {"client_order_id": "TEST-A", "live_status": "filled", "filled_qty": 1.0, "fill_credit": 1.5,
            "legs": [{"symbol": s, "side": "sell"}, {"symbol": l, "side": "buy"}]}
@@ -101,7 +101,7 @@ def test_test_spreads_are_watched():
 
 
 def test_firm_metrics():
-    from ops import metrics as m
+    from reporting import metrics as m
     ts = [{"id": "a", "strategy": "x", "pnl": 40, "orders": 2}, {"id": "b", "strategy": "x", "pnl": -100, "orders": 2},
           {"id": "c", "strategy": "y", "pnl": 20, "orders": 2}]
     s = m.score(ts)
@@ -124,7 +124,7 @@ def test_firm_metrics():
 
 
 def test_api_guardrail_uses_earlier_days_p95():
-    from ops import metrics as m
+    from reporting import metrics as m
     row = lambda d, ms, ok=True: {"time": f"2026-12-{d}T11:00:00-05:00", "kind": "stock-data", "seat": "quant-researcher", "ms": ms, "ok": ok}
     assert m.p95(list(range(1, 101))) == 95
     calls = [row(21, i) for i in range(1, 101)] + [row(22, 50)] * 17 + [row(22, 200)] * 3 + [row(22, 10, False)]
@@ -135,7 +135,7 @@ def test_api_guardrail_uses_earlier_days_p95():
 
 
 def test_missed_slots_and_stop_stage():
-    from ops import metrics as m
+    from trading import misses as m
     t = lambda h, mi: dt.datetime(2026, 12, 22, h, mi, tzinfo=m.ET)
     day, pings = dt.date(2026, 12, 22), [t(10, 36), t(12, 40)]
     assert m.missed_slots(pings, day, t(16, 0), t(14, 0), t(9, 0)) == ["11:35", "13:35"]
@@ -149,7 +149,7 @@ def test_missed_slots_and_stop_stage():
 
 
 def test_return_and_drawdown():
-    from ops import results as r
+    from reporting import results as r
     d = lambda day, v, low, spy: {"date": f"2026-12-{day}", "value": v, "low": low, "spy": spy}
     p = r.performance([d(18, 100, 100, 50), d(21, 104, 101, 51), d(22, 98.8, 98.8, 50.5), d(23, 105, 103, 52)])
     assert round(p["fund"], 4) == 0.05 and round(p["spy"], 4) == 0.04 and round(p["excess"], 4) == 0.01
@@ -160,7 +160,7 @@ def test_return_and_drawdown():
 
 
 def test_rule_audit():
-    from ops import results as r
+    from reporting import results as r
     e = {"iv_rv": 0.04, "strategy": "BULL_PUT_SPREAD", "trend": "up", "dte": 36, "short_delta": -0.2, "credit": 1.0, "width": 5, "max_loss": 402,
          "equity": 100000, "cap_frac": 0.005, "heat_after": 800, "same_sector": 0, "expiry": "2027-01-29", "approved": True}
     day = dt.date(2026, 12, 24)
@@ -170,7 +170,7 @@ def test_rule_audit():
 
 
 def test_consistency_and_cost():
-    from ops import results as r
+    from reporting import results as r
     a = [{"date": "d2", "seat": "s", "case": c, "ok": ok} for c, ok in (("A", True), ("A", True), ("B", True), ("B", False))]
     assert r.consistency(a + [{"date": "d1", "seat": "s", "case": "C", "ok": False}])["s"] == {"date": "d2", "cases": 2, "passed": 1}
     use = {"input_tokens": 1000000, "output_tokens": 100000, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
@@ -187,7 +187,7 @@ CAL = {"macro_days": 2, "max_age_days": 14, "no_earnings": ["FUND"], "earnings":
 
 
 def test_event_cases():
-    from antpaper import events
+    from trading import events
     earn = lambda d, ok=True, seen="2026-12-20": {**CAL, "earnings": {"XYZ": {"date": d, "confirmed": ok, "checked": seen}}}
     chk = lambda t, cal, day=TODAY, n=0: tuple(bool(x) for x in events.check(t, "2027-01-28", day, cal, n))
     assert chk("XYZ", earn("2027-01-02")) == (True, False)
@@ -210,7 +210,7 @@ def test_structure_cases():
 
 
 def test_experiment_bar():
-    from ops import experiment as x
+    from memory import experiment as x
     day = lambda i: str(dt.date(2027, 1, 1) + dt.timedelta(days=i))
     base = [{"day": day(i), "pnl": 10 + i % 3} for i in range(30)]
     good, few = [{**t, "pnl": t["pnl"] + 50} for t in base], base[:5]
@@ -223,7 +223,7 @@ def test_experiment_bar():
 
 
 def test_data_quality():
-    from ops import pipeline
+    from trading import snapshots as pipeline
     q = lambda b: {"latestQuote": {"bp": b, "ap": 1.0}}
     good = {"option_snapshots": {"a": q(.9), "b": q(.8)}, "bars": [{"date": "2026-12-18", "close": 1}]}
     assert pipeline.quality("X", TODAY, good) == []
@@ -231,7 +231,7 @@ def test_data_quality():
 
 
 def test_risk_check_flags_a_spread_still_open_on_exit_day(monkeypatch):
-    from ops import checks
+    from trading import checks
     spread = {"ticker": "ZZZ", "expiry": (TODAY + dt.timedelta(days=7)).isoformat()}
     monkeypatch.setattr(checks.vrp, "spreads_from_positions", lambda *a: ([spread], []))
     monkeypatch.setattr(checks.alpaca, "_request", lambda *a: (_ for _ in ()).throw(ValueError("refused: paper only")))
@@ -248,15 +248,14 @@ def test_risk_check_flags_a_spread_still_open_on_exit_day(monkeypatch):
     (0, 2, 8, False),
 ])
 def test_seven_day_check_skips_only_what_a_sleeve_records(monkeypatch, tmp_path, recorded, held, days, late):
-    import run_desk
-    from ops import checks
+    from trading import checks, desk
     ymd = (TODAY + dt.timedelta(days=days)).strftime("%y%m%d")
     buy, sell = f"ZZZ{ymd}C00100000", f"ZZZ{ymd}C00103000"
     os.makedirs(tmp_path / "state" / "SPY")
     if recorded:
         book = {"positions": [{"contracts": recorded, "max_loss": 100.0, "legs": [{"symbol": buy, "side": "buy"}, {"symbol": sell, "side": "sell"}]}]}
         (tmp_path / "state" / "state.json").write_text(json.dumps(book))
-    monkeypatch.setattr(run_desk, "HERE", str(tmp_path))
+    monkeypatch.setattr(desk, "HERE", str(tmp_path))
     monkeypatch.setattr(checks.alpaca, "_request", lambda *a: (_ for _ in ()).throw(ValueError("refused: paper only")))
     monkeypatch.setattr(checks.alpaca, "_log_call", lambda *a: None)
     positions = [{"symbol": s, "qty": str(q), "asset_class": "us_option", "avg_entry_price": p, "current_price": p}

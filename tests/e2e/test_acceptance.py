@@ -245,7 +245,7 @@ def test_size_is_earned_in_the_same_scenario(world: World, past_results: tuple[f
 
 @covers("AC24")
 def test_live_broker_host_is_refused(world: World) -> None:
-    attempt = "from antpaper import alpaca\ntry:\n    alpaca.request('POST', 'https://api.alpaca.markets/v2/orders', body={})\nexcept ValueError as e:\n    print(e)"
+    attempt = "from trading import alpaca\ntry:\n    alpaca.request('POST', 'https://api.alpaca.markets/v2/orders', body={})\nexcept ValueError as e:\n    print(e)"
     assert "refusing to call api.alpaca.markets" in world.run("-c", attempt).text
 
 
@@ -279,21 +279,21 @@ def test_the_weekly_cost_is_paid_before_anything_is_opened(world: World) -> None
 @covers("AC27")
 def test_the_cost_is_paid_once_a_week(world: World) -> None:
     world.book["orders"].append(past_payment(TODAY - dt.timedelta(days=7), "filled", "100"))
-    assert [world.run("allocate.py").code for _ in range(3)] == [0, 0, 0]
+    assert [world.run("trading/costs.py").code for _ in range(3)] == [0, 0, 0]
     assert len(world.cost_payments()) == 2 and float(world.book["account"]["cash"]) == 75000 - cost_due(TODAY)
 
 
 @covers("AC27")
 def test_a_payment_that_died_unfilled_is_sent_again(world: World) -> None:
     world.book["orders"].append(past_payment(TODAY, "canceled", "0"))
-    world.run("allocate.py")
+    world.run("trading/costs.py")
     ids = [o["client_order_id"] for o in world.cost_payments()]
     assert len(set(ids)) == 2 and ids[1].startswith(week_id(TODAY))
 
 
 @covers("AC26")
 def test_a_rehearsal_pays_nothing(world: World) -> None:
-    world.run("allocate.py", "--dry-run")
+    world.run("trading/costs.py", "--dry-run")
     assert not world.cost_payments()
 
 
@@ -309,7 +309,7 @@ def test_risk_cap_stays_in_dollars_but_never_exceeds_spendable(world: World, t_b
 @covers("AC28")
 @pytest.mark.parametrize(("equity", "cap"), [(100000, 15000), (120000, 15000), (80000, 12000)])
 def test_total_risk_never_passes_the_15000_maximum_loss(world: World, equity: int, cap: int) -> None:
-    printed = world.run("-c", f"import json\nfrom antpaper import vrp\nprint(vrp.heat_cap({equity}, 1e9, json.load(open('desk.json')))[0])").text
+    printed = world.run("-c", f"import json\nfrom trading import vrp\nprint(vrp.heat_cap({equity}, 1e9, json.load(open('config/desk.json')))[0])").text
     assert float(printed) == cap
 
 
@@ -325,7 +325,7 @@ def test_a_new_trade_must_fit_in_spendable_capital(world: World) -> None:
 @pytest.mark.parametrize(("t_bills", "cash", "allowed"), [(25000, 75000, 40000), (25000, 3000, 3000), (98000, 40000, 2000), (99999, -50, 0)])
 def test_a_sleeve_never_spends_more_than_spendable_or_real_cash(world: World, t_bills: float, cash: float, allowed: float) -> None:
     world.set_money(t_bills, cash)
-    printed = world.run("-c", "import run_daily\nprint(run_daily.live_cash(40000.0))").text
+    printed = world.run("-c", "from trading import weekly\nprint(weekly.live_cash(40000.0))").text
     assert float(printed) == max(allowed, 0)
 
 
@@ -337,7 +337,7 @@ def test_a_sleeve_never_spends_more_than_spendable_or_real_cash(world: World, t_
      "'DELETE', T + '/v2/positions/3f1c2e6a-0000-4000-8000-000000000000'", "'DELETE', T + '/v2/positions'", "'DELETE', T + '/v2/positions/'"],
 )
 def test_t_bills_cannot_be_taken_out(world: World, call: str) -> None:
-    attempt = f"from antpaper import alpaca\nT = alpaca.TRADE\ntry:\n    alpaca.request({call})\n    print('SENT')\nexcept ValueError as e:\n    print(e)"
+    attempt = f"from trading import alpaca\nT = alpaca.TRADE\ntry:\n    alpaca.request({call})\n    print('SENT')\nexcept ValueError as e:\n    print(e)"
     result = world.run("-c", attempt)
     assert "refusing" in result.text and "SENT" not in result.text and not world.book["orders"]
 
@@ -380,14 +380,14 @@ def test_the_debrief_shows_what_is_left(world: World) -> None:
 @covers("AC62")
 @pytest.mark.parametrize(("date", "amount"), [("2027-01-04", 2000), ("2027-01-10", 2000), ("2027-01-11", 4000), ("2027-03-08", 20000), ("2026-12-31", 2000)])
 def test_the_weekly_cost_rises_by_2000_a_week(world: World, date: str, amount: int) -> None:
-    printed = world.run("-c", f"import datetime as dt\nfrom antpaper.firm import weekly_cost\nprint(weekly_cost(dt.date.fromisoformat('{date}')))").text
+    printed = world.run("-c", f"import datetime as dt\nfrom config.firm import weekly_cost\nprint(weekly_cost(dt.date.fromisoformat('{date}')))").text
     assert int(printed) == amount
 
 
 @covers("AC63")
 @pytest.mark.parametrize(("spendable", "payments"), [(55500, 6), (42000, 6), (41999, 5), (56000, 7), (1999, 0), (-5, 0)])
 def test_affordable_payments_add_up_the_rising_schedule(world: World, spendable: int, payments: int) -> None:
-    printed = world.run("-c", f"import datetime as dt\nfrom antpaper.firm import payments_affordable\nprint(payments_affordable({spendable}, dt.date(2027, 1, 4)))").text
+    printed = world.run("-c", f"import datetime as dt\nfrom config.firm import payments_affordable\nprint(payments_affordable({spendable}, dt.date(2027, 1, 4)))").text
     assert int(printed) == payments
 
 
@@ -402,7 +402,7 @@ def test_only_the_live_checkout_can_change_orders(world: World, call: str, devel
     else:
         git.mkdir()
     world.book["orders"] = [{"id": "order-0", "status": "new", "qty": "1", "legs": [], "client_order_id": "x"}]
-    read_first = "from antpaper import alpaca\nT = alpaca.TRADE\nalpaca.request('GET', T + '/v2/account')\n"
+    read_first = "from trading import alpaca\nT = alpaca.TRADE\nalpaca.request('GET', T + '/v2/account')\n"
     attempt = f"{read_first}try:\n    alpaca.request({call})\n    print('SENT')\nexcept ValueError as e:\n    print(e)"
     before = [dict(o) for o in world.book["orders"]]
     result = world.run("-c", attempt)
@@ -417,7 +417,7 @@ def ready_ant_sleeve(world: World) -> tuple[str, ...]:
     world.book["tickers"]["ANT"]["trade"]["t"] = now.isoformat()
     world.book["clock"] = {"is_open": True, "next_close": now.replace(hour=16, minute=0).isoformat(), "next_open": "unused"}
     (world.folder / "state/HALT").unlink()
-    return "run_daily.py", "--sleeve", "ANT", "--now", f"{now:%Y-%m-%d %H:%M}"
+    return "trading/weekly.py", "--sleeve", "ANT", "--now", f"{now:%Y-%m-%d %H:%M}"
 
 
 def sleeve_entries(world: World) -> list[dict[str, Any]]:
@@ -482,8 +482,8 @@ def test_only_recorded_and_covered_positions_may_be_unpaired(world: World, legs:
         ledger.append({"contracts": abs(quantity), "max_loss": 100, "legs": [{"symbol": symbol, "side": "buy" if quantity > 0 else "sell"}]})
     if recorded:
         (world.folder / "state/state.json").write_text(json.dumps({"positions": ledger}))
-    ask = ("import datetime as dt, run_desk\nfrom antpaper import alpaca\nfrom ops import checks\n"
-           "print(checks.run(alpaca.positions(), [], 100000.0, run_desk.cfg_load(), dt.date.today())[1][0])")
+    ask = ("import datetime as dt\nfrom trading import alpaca, checks, desk\n"
+           "print(checks.run(alpaca.positions(), [], 100000.0, desk.cfg_load(), dt.date.today())[1][0])")
     assert world.run("-c", ask).text.strip().splitlines()[-1] == str(allowed)
 
 
@@ -497,8 +497,8 @@ def test_seven_day_rule_skips_only_what_a_sleeve_records(world: World, recorded:
     if recorded:
         legs = [{"symbol": buy, "side": "buy"}, {"symbol": sell, "side": "sell"}]
         (world.folder / "state/state.json").write_text(json.dumps({"positions": [{"contracts": recorded, "max_loss": 100, "legs": legs}]}))
-    ask = ("import datetime as dt, run_desk\nfrom antpaper import alpaca\nfrom ops import checks\n"
-           "got = checks.run(alpaca.positions(), [], 100000.0, run_desk.cfg_load(), dt.date.fromisoformat('" + day(0) + "'))\n"
+    ask = ("import datetime as dt\nfrom trading import alpaca, checks, desk\n"
+           "got = checks.run(alpaca.positions(), [], 100000.0, desk.cfg_load(), dt.date.fromisoformat('" + day(0) + "'))\n"
            "print(all(ok for ok, text in got if '7 days' in text))")
     assert world.run("-c", ask).text.strip().splitlines()[-1] == str(passes)
 
@@ -597,7 +597,7 @@ def learnings_vault(world: World, trades: list[str]) -> Path:
     lesson = {"id": "L90", "date": "2024-02-01", "seats": [], "lesson": "Dips keep dipping.", "evidence": "test", "strategies": ["dip-buyer"], "enforced_by": None}
     (records / "lessons.jsonl").write_text(json.dumps(lesson) + "\n")
     (records / "backtests.csv").write_text("strategy,day,ticker,result,harsh,gap,dte,delta,iv_rank,theta,vega\n" + "".join(f"dip-buyer,{t},38,0.2,75,4,-9\n" for t in trades))
-    result = world.run("ops/brain.py")
+    result = world.run("memory/brain.py")
     assert result.code == 0
     return world.folder / "brain"
 
@@ -652,7 +652,7 @@ def test_every_link_opens_a_note_and_a_rebuild_changes_nothing(world: World) -> 
     (vault / "Stocks" / "OLD.md").write_text("left over")
     before = {p.name: p.read_text() for p in vault.rglob("*") if p.is_file() and p.stem != "OLD"}
     assert {link.split("|")[0] for text in before.values() for link in re.findall(r"\[\[([^\]]+)\]\]", text)} <= {name.removesuffix(".md") for name in before}
-    world.run("ops/brain.py")
+    world.run("memory/brain.py")
     assert {p.name: p.read_text() for p in vault.rglob("*") if p.is_file()} == before
 
 
@@ -668,7 +668,7 @@ def test_the_verdict_of_a_learning_follows_the_formula(world: World, result: str
     (world.folder / "records/market_days.csv").write_text("date,sp500,average_200,vix,vix3m\n" + months)
     header = "strategy,day,ticker,result,harsh,gap,dte,delta,iv_rank,theta,vega\n"
     (world.folder / "records/backtests.csv").write_text(header + "".join(f"dip-buyer,{t},38,0.2,75,4,-9\n" for t in trades))
-    world.run("ops/brain.py")
+    world.run("memory/brain.py")
     assert f"verdict: {verdict}" in (world.folder / "brain/Learnings/Dip buyer - Calm rise, rich options.md").read_text()
 
 
@@ -686,7 +686,7 @@ def test_the_brain_knows_the_fund_its_agents_and_its_ideas(world: World) -> None
     idea = {"id": "dip-buyer", "date": "2024-02-01", "sources": [{"title": "a paper", "url": "", "read": "in full"}], "claim": "dips pay",
             "rule": "buy dips", "status": "failed", "note": ""}
     (world.folder / "records/ideas.jsonl").write_text(json.dumps(idea) + "\n")
-    assert world.run("ops/brain.py", "save-day").code == world.run("ops/brain.py", "save-day").code == world.run("ops/brain.py").code == 0
+    assert world.run("memory/brain.py", "save-day").code == world.run("memory/brain.py", "save-day").code == world.run("memory/brain.py").code == 0
     assert (world.folder / "records/fund_days.csv").read_text().count(TODAY.isoformat()) == 1
     fund = (vault / "Fund.md").read_text()
     assert "$100,000" in fund and "$75,000" in fund and "$25,000" in fund and "$15,000" in fund
@@ -706,8 +706,8 @@ def test_recall_is_short_and_leaves_out_retired_lessons(world: World) -> None:
     with (world.folder / "records/lessons.jsonl").open("a") as lessons:
         lessons.write(json.dumps({"id": "L91", "date": "2024-02-01", "seats": [], "lesson": "Dips always bounce.",
                                   "evidence": "old", "retired": "wrong", "enforced_by": None}) + "\n")
-    world.run("ops/brain.py")
-    answer = world.run("ops/brain.py", "recall", "dips").text
+    world.run("memory/brain.py")
+    answer = world.run("memory/brain.py", "recall", "dips").text
     assert "Dips keep dipping" in answer and "Dip buyer" in answer and "always bounce" not in answer
     assert len(answer.split()) <= 400
 
@@ -738,7 +738,7 @@ def test_the_brain_remembers_each_day_and_links_it_to_what_was_learned(world: Wo
     idea = {"id": "dip-idea", "date": "2024-02-05", "sources": [{"title": "a paper", "url": "", "read": "in full"}],
             "claim": "dips pay", "rule": "buy dips", "status": "new", "note": ""}
     (world.folder / "records/ideas.jsonl").write_text(json.dumps(idea) + "\n")
-    assert world.run("ops/brain.py").code == 0
+    assert world.run("memory/brain.py").code == 0
     day_note = (vault / "Days" / "2024-02-05.md").read_text()
     assert all(link in day_note for link in ("[[L95]]", "[[dip-idea]]", "[[risk-manager]]", "[[2024-02-01]]"))
     lesson = (vault / "Agents" / "risk-manager" / "L95.md").read_text()
@@ -765,7 +765,7 @@ def list_nasdaq(world: World, days: int, last_moves: list[float], leveraged_move
 
 
 def trend_rows(world: World) -> list[dict[str, str]]:
-    result = world.run("ops/trend.py")
+    result = world.run("memory/trend.py")
     assert result.code == 0, result.text
     with (world.folder / "records/trend_days.csv").open() as file:
         return list(csv.DictReader(file))
@@ -832,7 +832,7 @@ def test_each_agent_has_a_separate_brain_under_the_manager(world: World) -> None
     (world.folder / "records/lessons.jsonl").write_text("".join(json.dumps(row) + "\n" for row in lessons))
     work = {"date": "2024-02-01", "seat": "risk-manager", "task": "Check the dips", "outcome": "success", "next_time": "check twice"}
     (world.folder / "records/ledger.jsonl").write_text(json.dumps(work) + "\n")
-    assert world.run("ops/brain.py").code == 0
+    assert world.run("memory/brain.py").code == 0
     agents, manager = vault / "Agents", "portfolio-manager"
     seats = {folder.name for folder in agents.iterdir()}
     assert {"risk-manager", "event-analyst", manager} <= seats
@@ -847,7 +847,7 @@ def test_each_agent_has_a_separate_brain_under_the_manager(world: World) -> None
     risk = (agents / "risk-manager" / "risk-manager.md").read_text()
     assert "Dips keep dipping L92" in risk and "[[L92]]" not in risk
     assert any("check twice" in path.read_text() for path in (agents / "risk-manager").glob("*.md"))
-    answer = world.run("ops/brain.py", "recall", "--seat", "risk-manager", "dips").text
+    answer = world.run("memory/brain.py", "recall", "--seat", "risk-manager", "dips").text
     assert "L90" in answer and "L92" in answer and "L91" not in answer
     canvas = json.loads((vault / "Firm.canvas").read_text())
     top = next(node for node in canvas["nodes"] if node.get("file", "").endswith(f"/{manager}.md"))
@@ -873,7 +873,7 @@ TRUSTED = {"status": "trusted", "proof": ["funds-trend-01"], "proposed_by": "ris
         ({"challenged_by": "risk-manager"}, "challenge"),
         ({"challenged_by": None}, "challenge"),
         ({"retest": None}, "retest"),
-        ({"retest": None, "enforced_by": "antpaper/vrp.py"}, ""),
+        ({"retest": None, "enforced_by": "trading/vrp.py"}, ""),
         ({"status": "trial", "challenged_by": None, "retest": None}, ""),
         ({"date": "2026-12-20", "proof": []}, ""),
     ],
@@ -881,24 +881,24 @@ TRUSTED = {"status": "trusted", "proof": ["funds-trend-01"], "proposed_by": "ris
 def test_a_lesson_needs_real_proof_and_a_challenge_from_another_agent(world: World, change: dict[str, Any], problem: str) -> None:
     learnings_vault(world, [])
     write_lessons(world, {"id": "L95", **TRUSTED, **change})
-    result = world.run("ops/brain.py", "check")
+    result = world.run("memory/brain.py", "check")
     assert (result.code != 0) == bool(problem)
     assert not problem or ("L95" in result.text and problem in result.text)
 
 
 @covers("AC72")
 def test_the_gate_runs_the_lesson_check() -> None:
-    result = subprocess.run([sys.executable, "ops/brain.py", "check"], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "memory/brain.py", "check"], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "lesson_problems" in (ROOT / "ops/gate.py").read_text()
+    assert "lesson_problems" in (ROOT / "quality/gate.py").read_text()
 
 
 @covers("AC72")
 def test_recall_hides_lessons_on_trial_and_marks_those_due_for_retest(world: World) -> None:
     vault = learnings_vault(world, [])
     write_lessons(world, {"id": "L95", **TRUSTED}, {"id": "L96", **TRUSTED, "status": "trial"}, {"id": "L97", **TRUSTED, "retest": "2026-01-01"})
-    assert world.run("ops/brain.py").code == 0
-    answer = world.run("ops/brain.py", "recall", "dips").text
+    assert world.run("memory/brain.py").code == 0
+    answer = world.run("memory/brain.py", "recall", "dips").text
     assert "dipping L95" in answer and "dipping L96" not in answer
     assert "due for retest" in answer.split("dipping L97")[0].splitlines()[-1] + answer.split("dipping L97")[1].splitlines()[0]
     seat = (vault / "Agents" / "risk-manager" / "risk-manager.md").read_text()
@@ -914,7 +914,7 @@ def test_a_learning_links_only_to_the_stocks_that_mattered_most(world: World) ->
     learnings_vault(world, trades)
     with (world.folder / "records/stocks.csv").open("a") as stocks:
         stocks.write("QQQ,Index fund\n")
-    assert world.run("ops/brain.py").code == 0
+    assert world.run("memory/brain.py").code == 0
     vault, title = world.folder / "brain", "Dip buyer - Calm rise, rich options"
     learning = vault / "Learnings" / f"{title}.md"
     assert {"SPY", "GLD", "TLT"} <= links_in(learning) and "QQQ" not in links_in(learning) and "QQQ" in learning.read_text()
@@ -927,7 +927,7 @@ def test_two_ideas_from_one_paper_share_its_source_note(world: World) -> None:
     paper = {"title": "Dips and prices 2020", "url": "https://example.org/dips", "read": "search summary only"}
     ideas = [{"id": f"dip-{n}", "date": "2024-02-01", "sources": [paper], "claim": "dips pay", "rule": "buy dips", "status": "new", "note": ""} for n in ("one", "two")]
     (world.folder / "records/ideas.jsonl").write_text("".join(json.dumps(row) + "\n" for row in ideas))
-    assert world.run("ops/brain.py").code == 0
+    assert world.run("memory/brain.py").code == 0
     note, = (vault / "Sources").glob("*.md")
     assert {"dip-one", "dip-two"} <= links_in(note)
     assert "https://example.org/dips" in note.read_text() and "search summary only" in note.read_text()
@@ -941,7 +941,7 @@ IDEA = {"id": "calm-dips", "date": "2027-02-01", "sources": [{"title": "A paper"
 def add_record(world: World, kind: str, text: str) -> Result:
     path = world.folder / "answer.txt"
     path.write_text(text)
-    return world.run("ops/standard.py", "add", kind, str(path))
+    return world.run("memory/standard.py", "add", kind, str(path))
 
 
 @covers("AC74")
@@ -990,20 +990,21 @@ def test_a_record_with_an_id_already_used_is_refused(world: World) -> None:
 
 
 @covers("AC74")
-@pytest.mark.parametrize("name", ["records/ideas.jsonl", "records/lessons.jsonl", "records/ledger.jsonl", "records/experiments.json", "records/strategies.json", "events.json"])
+@pytest.mark.parametrize("name", ["records/ideas.jsonl", "records/lessons.jsonl", "records/ledger.jsonl", "records/experiments.json",
+                                  "records/strategies.json", "config/events.json"])
 def test_the_check_names_a_badly_formed_record_in_every_file(world: World, name: str) -> None:
-    assert world.run("ops/standard.py", "check").code == 0
+    assert world.run("memory/standard.py", "check").code == 0
     path = world.folder / name
     text = path.read_text()
     first = text.index('": "') + 4
     path.write_text(text[: first - 1] + "7" + text[text.index('"', first) + 1 :])
-    result = world.run("ops/standard.py", "check")
+    result = world.run("memory/standard.py", "check")
     assert result.code != 0 and name in result.text
 
 
 @covers("AC74")
 def test_the_gate_runs_the_record_check() -> None:
-    assert "record_problems" in (ROOT / "ops/gate.py").read_text()
+    assert "record_problems" in (ROOT / "quality/gate.py").read_text()
 
 
 def refused(world: World) -> list[dict[str, Any]]:
@@ -1036,14 +1037,14 @@ def test_a_refused_trade_is_followed_to_its_exit_and_then_never_changes(world: W
     row = refuse_spy(world, "L18 says no")
     world.quote(row["short_symbol"], close_cost + 0.49, close_cost + 0.51)
     world.quote(row["long_symbol"], 0.49, 0.51)
-    assert world.run("ops/brain_score.py", "follow").code == 0
+    assert world.run("memory/brain_score.py", "follow").code == 0
     done, = refused(world)
     assert done["rule"] == rule and done["closed"] == TODAY.isoformat()
     assert done["result"] < (row["credit"] - close_cost) * 100 and (done["result"] > 0) == (money == "missed")
     world.quote(row["short_symbol"], 2.0, 2.1)
-    world.run("ops/brain_score.py", "follow")
+    world.run("memory/brain_score.py", "follow")
     assert refused(world) == [done]
-    summary = world.run("ops/brain_score.py", "summary").text
+    summary = world.run("memory/brain_score.py", "summary").text
     assert "L18" in summary and money in summary and "too few to judge" in summary
     assert not world.desk_orders()
 
@@ -1053,12 +1054,12 @@ def test_a_refused_trade_waits_when_there_is_no_quote_or_it_is_the_same_day(worl
     row = refuse_spy(world, "too close to the news")
     del world.book["tickers"]["SPY"]["options"][row["short_symbol"]]
     before = refused(world)
-    assert world.run("ops/brain_score.py", "follow").code == 0
+    assert world.run("memory/brain_score.py", "follow").code == 0
     assert refused(world) == before
     (world.folder / "records/refused.jsonl").write_text(json.dumps(row) + "\n")
     world.quote(row["short_symbol"], 0.5, 0.52)
     world.quote(row["long_symbol"], 0.45, 0.47)
-    world.run("ops/brain_score.py", "follow")
+    world.run("memory/brain_score.py", "follow")
     assert not refused(world)[0].get("closed")
 
 
@@ -1072,7 +1073,7 @@ def test_the_brain_score_note_counts_new_and_repeated_mistakes(world: World) -> 
     for warned_by, date in (("L90", "2024-02-01"), ("L77", "2024-03-01")):
         result = add_record(world, "mistake", json.dumps({"id": "M9", "date": date, "what": "Again.", "warned_by": warned_by}))
         assert result.code != 0 and "warned_by" in result.text
-    assert world.run("ops/brain.py").code == 0
+    assert world.run("memory/brain.py").code == 0
     note = (vault / "Brain score.md").read_text()
     assert "2024-03: 1 new, 1 repeated" in note and "2024-04: 0 new, 1 repeated" in note
     assert "[[L90]]" in note
@@ -1081,10 +1082,10 @@ def test_the_brain_score_note_counts_new_and_repeated_mistakes(world: World) -> 
 @covers("AC77")
 def test_an_approved_trade_needs_a_brain_search_for_its_ticker_that_day(world: World) -> None:
     world.list_ticker("SPY")
-    assert "ops/brain.py recall SPY" in world.ping().text
+    assert "fund.py brain recall SPY" in world.ping().text
     result = world.decide("SPY", search_brain=False)
-    assert "NO TRADE" in result.text and "python3 ops/brain.py recall SPY" in result.text and not world.desk_orders()
-    world.run("ops/brain.py", "recall", "QQQ")
+    assert "NO TRADE" in result.text and "python3 fund.py brain recall SPY" in result.text and not world.desk_orders()
+    world.run("memory/brain.py", "recall", "QQQ")
     assert "NO TRADE" in world.decide("SPY", search_brain=False).text and not world.desk_orders()
     world.decide("SPY")
     assert len(world.desk_orders()) == 1
@@ -1100,7 +1101,7 @@ def test_yesterdays_search_does_not_count_and_a_blocked_log_still_answers(world:
     assert "NO TRADE" in world.decide("SPY", search_brain=False).text
     log.unlink()
     log.mkdir()
-    answer = world.run("ops/brain.py", "recall", "SPY")
+    answer = world.run("memory/brain.py", "recall", "SPY")
     assert answer.code == 0 and "SPY" in answer.text
 
 
@@ -1135,10 +1136,10 @@ def test_a_ticker_search_opens_with_the_rules_for_any_trade(world: World) -> Non
         {"id": "L87", "lesson": "Veto all wolves."},
     ])
     for words in (["SPY"], ["is", "SPY", "a", "good", "put", "spread", "today"]):
-        opening = world.run("ops/brain.py", "recall", *words).text.split("\n== ")[0]
+        opening = world.run("memory/brain.py", "recall", *words).text.split("\n== ")[0]
         assert "Veto all owls." in opening and "Veto all wolves." in opening
         assert not any(animal in opening for animal in ("foxes", "hares", "deer", "bears", "crows"))
-    assert world.run("ops/brain.py", "recall", "expiry").text.startswith("== ")
+    assert world.run("memory/brain.py", "recall", "expiry").text.startswith("== ")
 
 
 @covers("AC79")
@@ -1147,17 +1148,17 @@ def test_saving_over_a_lesson_replaces_it_in_place(world: World) -> None:
     before = path.read_text().splitlines()
     answer = world.folder / "answer.txt"
     answer.write_text(json.dumps({**RULE, "id": "L82", "lesson": "A better lesson."}))
-    assert world.run("ops/standard.py", "replace", "lesson", str(answer)).code == 0
+    assert world.run("memory/standard.py", "replace", "lesson", str(answer)).code == 0
     after = path.read_text().splitlines()
     assert [json.loads(row)["id"] for row in after] == ["L81", "L82", "L83"]
     assert json.loads(after[1])["lesson"] == "A better lesson." and (after[0], after[2]) == (before[0], before[2])
     answer.write_text(json.dumps({**RULE, "id": "L99", "lesson": "Nobody knows me."}))
-    result = world.run("ops/standard.py", "replace", "lesson", str(answer))
+    result = world.run("memory/standard.py", "replace", "lesson", str(answer))
     assert result.code != 0 and "L99" in result.text and path.read_text().splitlines() == after
 
 
 def watch(world: World) -> dict[str, Any]:
-    result = world.run("ops/watch.py")
+    result = world.run("trading/watch.py")
     assert result.code == 0, result.text
     return dict(json.loads(result.text))
 
@@ -1219,7 +1220,7 @@ SCHEDULED = {"source": "schedule"}
 
 
 def aws_run(world: World, folder: Path, *events: dict[str, Any], storage_down: bool = False, tables_down: bool = False, page_down: bool = False,
-            bill_down: bool = False, learnings: str = "stored") -> dict[str, Any]:
+            bill_down: bool = False, learnings: str = "stored", page_busy: int = 0) -> dict[str, Any]:
     """Runs the code inside the AWS setup file, with the fund's copy standing in for the published code."""
     world.save()
     before = raised(world)
@@ -1237,9 +1238,9 @@ def aws_run(world: World, folder: Path, *events: dict[str, Any], storage_down: b
     environment = {**os.environ, "PYTHONPATH": str(ROOT / "tests/e2e/fake_exchange"), "FAKE_EXCHANGE_BOOK": str(world.book_path), "SECRET_ID": "secret",
                    "BUCKET": "bucket", "STORE": str(folder / "store"),
                    "STORAGE_DOWN": "yes" if storage_down else "", "TABLES_DOWN": "yes" if tables_down else "", "PAGE_DOWN": "yes" if page_down else "",
-                   "BILL_DOWN": "yes" if bill_down else "",
+                   "BILL_DOWN": "yes" if bill_down else "", "PAGE_BUSY": str(page_busy),
                    "CODE_URL": Path(published).as_uri(), "WORK_FOLDER": str(folder / "work")}
-    command = [sys.executable, "-c", AWS_RUN, str(ROOT / "aws/exit-watch.json"), json.dumps(events)]
+    command = [sys.executable, "-c", AWS_RUN, str(ROOT / "cloud/exit-watch.json"), json.dumps(events)]
     done = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr[-2000:]
     assert "fake-id-123" not in done.stdout + done.stderr and "fake-key-456" not in done.stdout + done.stderr
@@ -1256,7 +1257,7 @@ def raised(world: World) -> dict[str, Any]:
 
 
 def closing(world: World, on: bool) -> None:
-    path = world.folder / "aws/settings.json"
+    path = world.folder / "cloud/settings.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), "close": on}))
 
 
@@ -1282,16 +1283,16 @@ def test_aws_raises_nothing_when_quiet_and_a_test_says_it_works(world: World, tm
 
 @covers("AC81")
 def test_a_failed_check_fails_the_aws_run(world: World, tmp_path: Path) -> None:
-    (world.folder / "desk.json").write_text("broken")
+    (world.folder / "config/desk.json").write_text("broken")
     assert aws_run(world, tmp_path, SCHEDULED)["failed"]
 
 
 @covers("AC81")
 def test_the_aws_setup_file_is_current_and_holds_no_secret() -> None:
-    path = ROOT / "aws/exit-watch.json"
+    path = ROOT / "cloud/exit-watch.json"
     before = path.read_text()
     setup = json.loads(before)
-    assert subprocess.run([sys.executable, "ops/aws_setup.py", "check"], cwd=ROOT, capture_output=True).returncode == 0
+    assert subprocess.run([sys.executable, "cloud/aws_setup.py", "check"], cwd=ROOT, capture_output=True).returncode == 0
     assert setup["Parameters"]["AlpacaSecretKey"]["NoEcho"] is True and setup["Parameters"]["AlpacaKeyId"]["NoEcho"] is True
     assert not any("Default" in setup["Parameters"][name] for name in ("AlpacaSecretKey", "AlpacaKeyId"))
     kinds = {r["Type"] for r in setup["Resources"].values()}
@@ -1301,7 +1302,7 @@ def test_the_aws_setup_file_is_current_and_holds_no_secret() -> None:
 
 @covers("AC81")
 def test_the_published_code_brings_its_own_time_zone() -> None:
-    environment = {**os.environ, "PYTHONTZPATH": str(ROOT / "aws/zoneinfo")}
+    environment = {**os.environ, "PYTHONTZPATH": str(ROOT / "cloud/zoneinfo")}
     code = "import zoneinfo; assert zoneinfo.TZPATH == (__import__('os').environ['PYTHONTZPATH'],); zoneinfo.ZoneInfo('America/New_York')"
     assert subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True).returncode == 0
 
@@ -1309,7 +1310,7 @@ def test_the_published_code_brings_its_own_time_zone() -> None:
 @covers("AC81")
 @pytest.mark.parametrize(("status", "words"), [(401, "refused the keys"), (500, "HTTP 500")])
 def test_a_web_page_from_the_broker_becomes_one_readable_line(status: int, words: str) -> None:
-    code = "import sys; sys.path.insert(0, '.'); from ops import watch; from antpaper.alpaca import AlpacaError; "
+    code = "import sys; sys.path.insert(0, '.'); from trading import watch; from trading.alpaca import AlpacaError; "
     code += f"print(watch.refusal(AlpacaError({status}, '<html>\\r\\n<h1>Sorry</h1>\\r\\n</html>', 'https://paper/v2/clock')))"
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     line, = done.stdout.splitlines()
@@ -1415,7 +1416,7 @@ print(json.dumps({"mail": [{"key": "a", "text": "a new kind of message"}], "file
 
 @covers("AC85")
 def test_the_setup_does_whatever_the_published_script_asks(world: World, tmp_path: Path) -> None:
-    (world.folder / "ops/aws_tasks.py").write_text(STUB)
+    (world.folder / "cloud/tasks.py").write_text(STUB)
     result = aws_run(world, tmp_path, SCHEDULED, SCHEDULED)
     assert [m["Message"] for m in result["sent"]] == ["a new kind of message"] and "notes/note.txt" in result["kept"]
 
@@ -1472,7 +1473,7 @@ def test_one_odd_aws_order_does_not_hide_the_next(world: World) -> None:
 
 @covers("AC83")
 def test_a_spread_closed_since_the_positions_were_read_is_not_closed_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    from antpaper import alpaca, execute
+    from trading import alpaca, execute
     monkeypatch.setattr(alpaca, "open_orders", lambda *_: [])
     monkeypatch.setattr(alpaca, "positions", lambda *_: [])
     assert execute.contracts_to_close("SPY270115P00087000", "SPY270115P00082000", 1) == 0
@@ -1575,8 +1576,8 @@ def test_every_table_publishes_a_json_schema_its_rows_fit(world: World) -> None:
     paper_trades(world)
     missed_trade(world)
     from_private_state(world)
-    published = json.loads((world.folder / "aws/tables.json").read_text())
-    rows = json.loads(world.run("ops/fund_tables.py", "preview").text)
+    published = json.loads((world.folder / "cloud/tables.json").read_text())
+    rows = json.loads(world.run("reporting/fund_tables.py", "preview").text)
     assert set(published) == set(TABLE_ROWS) and set(rows) == set(TABLE_ROWS) - WRITTEN_BY_THE_AWS_RUN
     for name, table in published.items():
         if name in WRITTEN_BY_THE_AWS_RUN:
@@ -1615,9 +1616,9 @@ def test_tables_are_written_only_while_the_market_is_open(world: World, tmp_path
 
 
 def web_data(world: World) -> dict[str, Any]:
-    result = world.run("ops/web_data.py")
+    result = world.run("reporting/web_data.py")
     assert result.code == 0, result.text
-    return dict(json.loads((world.folder / "web/data.json").read_text()))
+    return dict(json.loads((world.folder / "reporting/page/data.json").read_text()))
 
 
 @covers("AC86")
@@ -1662,11 +1663,11 @@ def test_the_web_data_holds_nothing_private_and_survives_a_dead_account(world: W
     world.book["account"].update(id="secret-account-id", account_number="PA-SECRET")
     closed_put_spread(world)
     web_data(world)
-    text = (world.folder / "web/data.json").read_text()
+    text = (world.folder / "reporting/page/data.json").read_text()
     assert not [word for word in ("secret-account-id", "PA-SECRET", "order-0", "DESK-SPY-1", "@", "docs.google.com") if word in text] and "updated" in text
     world.book.pop("account")
-    broken = world.run("ops/web_data.py")
-    assert broken.code != 0 and broken.text.strip() and (world.folder / "web/data.json").read_text() == text
+    broken = world.run("reporting/web_data.py")
+    assert broken.code != 0 and broken.text.strip() and (world.folder / "reporting/page/data.json").read_text() == text
 
 
 def paper_trades(world: World) -> None:
@@ -1680,12 +1681,12 @@ def missed_trade(world: World) -> None:
     path = world.folder / "state/state.json"
     state = json.loads(path.read_text()) if path.exists() else {"positions": []}
     path.write_text(json.dumps({**state, "closed": [{"id": 7, "structure": "call_debit_spread", "pnl": -681.6, "closed": "2026-12-30"}]}))
-    assert world.run("ops/metrics.py", "miss", "ANT weekly #7", "monitoring", "sold late").code == 0
+    assert world.run("reporting/metrics.py", "miss", "ANT weekly #7", "monitoring", "sold late").code == 0
 
 
 def from_private_state(world: World) -> None:
     """The end-of-day step that brings what only the agents' machine knows into the records."""
-    done = world.run("ops/pipeline.py", "records")
+    done = world.run("quality/pipeline.py", "records")
     assert done.code == 0, done.text
 
 
@@ -1743,7 +1744,7 @@ def test_a_loss_from_a_missed_change_is_named(world: World) -> None:
 
 @covers("AC91")
 def test_the_web_data_lists_the_limits_the_code_enforces(world: World) -> None:
-    path = world.folder / "desk.json"
+    path = world.folder / "config/desk.json"
     settings = json.loads(path.read_text())
     settings["max_heat_frac"] = 0.12
     path.write_text(json.dumps(settings))
@@ -1771,8 +1772,8 @@ def test_the_web_data_has_one_line_per_trading_day(world: World) -> None:
 def ready_to_publish(world: World) -> Path:
     """A git copy with a remote, where only the checks and the bundle are stand-ins."""
     remote = world.folder.parent / "remote.git"
-    (world.folder / "ops/gate.py").write_text("print('checks passed')\n")
-    (world.folder / "pack.py").write_text("print('packed')\n")
+    (world.folder / "quality/gate.py").write_text("print('checks passed')\n")
+    (world.folder / "quality/pack.py").write_text("print('packed')\n")
     (world.folder / ".gitignore").write_text("state/\n__pycache__/\n")
     for command in (["init", "--bare", "-b", "main", str(remote)], ["init", "-b", "main"], ["config", "user.name", "t"], ["config", "user.email", "t@example.com"],
                     ["remote", "add", "origin", str(remote)], ["add", "-A"], ["commit", "-m", "start"]):
@@ -1791,7 +1792,7 @@ def test_the_end_of_day_publishes_paper_trades_and_missed_losses(world: World) -
     remote = ready_to_publish(world)
     paper_trades(world)
     missed_trade(world)
-    done = world.run("ops/pipeline.py", "eod")
+    done = world.run("quality/pipeline.py", "eod")
     assert done.code == 0, done.text
     assert len(published(remote, "records/paper_trades.jsonl").splitlines()) == 2
     row = json.loads(published(remote, "records/missed.jsonl"))
@@ -1802,19 +1803,20 @@ def test_the_end_of_day_publishes_paper_trades_and_missed_losses(world: World) -
 def test_broken_private_records_never_stop_the_end_of_day(world: World) -> None:
     remote = ready_to_publish(world)
     (world.folder / "state/state.json").write_text("{broken")
-    done = world.run("ops/pipeline.py", "eod")
+    done = world.run("quality/pipeline.py", "eod")
     assert done.code == 0 and "FAIL" in done.text and TODAY.isoformat() in published(remote, "records/fund_days.csv")
 
 
 @covers("AC92")
 def test_nothing_writes_to_the_google_sheet() -> None:
-    files = [ROOT / "run_desk.py", ROOT / "CLAUDE.md", *(ROOT / "ops").glob("*.py"), *(ROOT / "antpaper").glob("*.py"), *(ROOT / ".claude").rglob("*.md")]
+    folders = ("agents", "cloud", "config", "contracts", "memory", "quality", "reporting", "storage", "trading")
+    files = [ROOT / "run_desk.py", ROOT / "CLAUDE.md", *(p for folder in folders for p in (ROOT / folder).glob("*.py")), *(ROOT / ".claude").rglob("*.md")]
     banned = re.compile(r"google[_ ]sheet|sheet_queue|ops/sheet|update_values", re.IGNORECASE)
     assert not [str(f.relative_to(ROOT)) for f in files if f.is_file() and "__pycache__" not in str(f) and banned.search(f.read_text())]
 
 
 def previewed(world: World) -> dict[str, list[dict[str, Any]]]:
-    done = world.run("ops/fund_tables.py", "preview")
+    done = world.run("reporting/fund_tables.py", "preview")
     assert done.code == 0, done.text
     return dict(json.loads(done.text.strip().splitlines()[-1]))
 
@@ -1894,7 +1896,7 @@ def months_started(since: dt.date) -> int:
 def live_page(world: World) -> dict[str, Any]:
     """The data file in the last page that was published."""
     with zipfile.ZipFile(world.book_path.with_name("live.zip")) as page:
-        assert {"index.html", "data.json"} <= set(page.namelist()) and page.read("index.html") == (world.folder / "web/index.html").read_bytes()
+        assert {"index.html", "data.json"} <= set(page.namelist()) and page.read("index.html") == (world.folder / "reporting/page/index.html").read_bytes()
         return dict(json.loads(page.read("data.json")))
 
 
@@ -1949,9 +1951,9 @@ def test_aws_publishes_the_page_from_the_tables_alone(world: World, tmp_path: Pa
     found["fund-trades"]["order-1"]["net_per_share"] = -0.2
     found["fund-days"]["2026-12-22"]["low"] = 88000
     save_tables(world, found)
-    done = world.run("ops/web_data.py", "from-tables")
+    done = world.run("reporting/web_data.py", "from-tables")
     assert done.code == 0, done.text
-    changed = json.loads((world.folder / "web/data.json").read_text())
+    changed = json.loads((world.folder / "reporting/page/data.json").read_text())
     assert changed["realized"] == pytest.approx(114.8 + 40) and scorecard(changed)["biggest_drop"]["value"] == pytest.approx(-0.2)
 
 
@@ -1968,7 +1970,7 @@ def test_the_page_is_published_once_an_hour_while_the_market_is_open(world: Worl
 
 @covers("AC97")
 def test_the_page_reads_only_the_data_published_with_it() -> None:
-    page = (ROOT / "web/index.html").read_text()
+    page = (ROOT / "reporting/page/index.html").read_text()
     assert "./data.json" in page and "raw.githubusercontent.com" not in page
 
 
@@ -2028,7 +2030,7 @@ def test_each_trade_shows_fees_and_open_and_closed_profit(world: World) -> None:
 
 @covers("AC96")
 def test_the_public_page_and_the_readme_link_to_each_other() -> None:
-    page, readme = (ROOT / "web/index.html").read_text(), (ROOT / "README.md").read_text()
+    page, readme = (ROOT / "reporting/page/index.html").read_text(), (ROOT / "README.md").read_text()
     assert "github.com/varvermaa/agentic-options-fund/blob/main/docs/how-it-works.png" in page and 'href="https://github.com/varvermaa/agentic-options-fund"' in page
     assert "https://main.d2id3vvxoxl2hp.amplifyapp.com" in readme and "docs/how-it-works.png" in readme and (ROOT / "docs/how-it-works.png").exists()
 
@@ -2097,20 +2099,20 @@ def test_an_unreachable_page_is_said_once_and_stops_nothing(world: World, monkey
 def test_the_learnings_are_not_in_the_repository_and_search_does_not_need_the_notes(world: World) -> None:
     tracked = subprocess.run(["git", "ls-files", "brain", "records", "ops/experiments.json"], cwd=ROOT, capture_output=True, text=True).stdout
     assert not tracked and not (world.folder / "brain").exists()
-    without = world.run("ops/brain.py", "recall", "SPY").text
+    without = world.run("memory/brain.py", "recall", "SPY").text
     own = world.folder / "brain/My notes/mine.md"
     own.parent.mkdir(parents=True)
     own.write_text("mine")
-    assert world.run("ops/brain.py").code == 0 and own.read_text() == "mine"
-    assert world.run("ops/brain.py", "recall", "SPY").text == without != ""
+    assert world.run("memory/brain.py").code == 0 and own.read_text() == "mine"
+    assert world.run("memory/brain.py", "recall", "SPY").text == without != ""
 
 
 @covers("AC100")
 @pytest.mark.parametrize("path", ["records/lessons.jsonl", "records/experiments.json", "ops/experiments.json", "brain/Home.md", "learnings.tar.gz",
                                   "docs/learnings/learnings.tar.gz"])
 def test_the_gate_refuses_a_commit_with_learnings(path: str) -> None:
-    from ops import gate
-    assert gate.private_learnings([path]) and not gate.private_learnings(["ops/brain.py", "tests/e2e/sample_records/lessons.jsonl", "README.md"])
+    from quality import gate
+    assert gate.private_learnings([path]) and not gate.private_learnings(["memory/brain.py", "tests/e2e/sample_records/lessons.jsonl", "README.md"])
     assert gate.private_learnings in gate.FAST
 
 
@@ -2151,13 +2153,13 @@ def test_each_lesson_is_one_row_per_agent_it_is_for(world: World, tmp_path: Path
 
 @covers("AC103")
 def test_the_deliberate_refusal_is_not_a_failed_call(world: World) -> None:
-    assert "paper only: live host blocked" in world.run("ops/checks.py").text
+    assert "paper only: live host blocked" in world.run("trading/checks.py").text
     logged = "".join(path.read_text() for path in (world.folder / "state/metrics").glob("api_*.jsonl"))
     assert "refused" not in logged
 
 
 def ask(world: World, *words: str) -> Any:
-    return world.run("ops/ask.py", *words)
+    return world.run("memory/ask.py", *words)
 
 
 @covers("AC106")
@@ -2194,8 +2196,8 @@ def test_without_learnings_every_request_says_so(world: World) -> None:
 def test_the_public_copy_starts_with_an_empty_memory(world: World) -> None:
     world.set_minutes_to_close(MIDDAY)
     shutil.rmtree(world.folder / "records")
-    assert world.run("ops/brain.py").code == 0 and world.run("ops/brain.py", "recall", "SPY").code == 0
-    assert world.run("ops/standard.py", "check").code == 0
+    assert world.run("memory/brain.py").code == 0 and world.run("memory/brain.py", "recall", "SPY").code == 0
+    assert world.run("memory/standard.py", "check").code == 0
     assert world.ping().code == QUIET
     assert add_record(world, "idea", json.dumps(IDEA)).code == 0
     sample = ROOT / "tests/e2e/sample_records"
@@ -2213,7 +2215,7 @@ def learnings(world: World) -> dict[str, str]:
 
 def packed(world: World, folder: Path) -> Path:
     target = folder / "learnings.tar.gz"
-    assert world.run("ops/learnings.py", "pack", str(target)).code == 0
+    assert world.run("memory/learnings.py", "pack", str(target)).code == 0
     return target
 
 
@@ -2224,7 +2226,7 @@ def test_packing_and_unpacking_gives_back_the_same_learnings(world: World, tmp_p
     with tarfile.open(target) as pack:
         assert all(name == "records" or name.startswith("records/") for name in pack.getnames())
     shutil.rmtree(world.folder / "records")
-    assert world.run("ops/learnings.py", "unpack", str(target)).code == 0
+    assert world.run("memory/learnings.py", "unpack", str(target)).code == 0
     assert learnings(world) == before and before
 
 
@@ -2236,13 +2238,13 @@ def test_unpacking_keeps_a_newer_file_unless_told_to_replace_it(world: World, tm
     lessons.write_text("")
     later = time.time() + 60
     os.utime(lessons, (later, later))
-    kept = world.run("ops/learnings.py", "unpack", str(target))
+    kept = world.run("memory/learnings.py", "unpack", str(target))
     assert lessons.read_text() == "" and "lessons.jsonl" in kept.text
-    assert world.run("ops/learnings.py", "unpack", str(target), "--replace").code == 0 and lessons.read_text() == old
+    assert world.run("memory/learnings.py", "unpack", str(target), "--replace").code == 0 and lessons.read_text() == old
 
 
 @covers("AC107")
-@pytest.mark.parametrize("name", ["../outside.txt", "/tmp/outside.txt", "ops/brain.py", "state/alpaca_key_id", "records/../ops/brain.py"])
+@pytest.mark.parametrize("name", ["../outside.txt", "/tmp/outside.txt", "memory/brain.py", "state/alpaca_key_id", "records/../ops/brain.py"])
 def test_a_packed_file_that_writes_elsewhere_is_refused(world: World, tmp_path: Path, name: str) -> None:
     target, before = tmp_path / "bad.tar.gz", learnings(world)
     with tarfile.open(target, "w:gz") as pack:
@@ -2250,7 +2252,7 @@ def test_a_packed_file_that_writes_elsewhere_is_refused(world: World, tmp_path: 
             entry = tarfile.TarInfo(member)
             entry.size, entry.mtime = 3, int(time.time()) + 90
             pack.addfile(entry, io.BytesIO(b"bad"))
-    done = world.run("ops/learnings.py", "unpack", str(target), "--replace")
+    done = world.run("memory/learnings.py", "unpack", str(target), "--replace")
     assert done.code == 1 and len(done.text.strip().splitlines()) == 1 and learnings(world) == before
 
 
@@ -2282,14 +2284,14 @@ def test_unreadable_learnings_change_no_row_and_never_stop_the_run(world: World,
 def test_the_ping_says_once_that_learnings_are_not_stored(world: World, tmp_path: Path) -> None:
     world.set_minutes_to_close(MIDDAY)
     packed(world, tmp_path)
-    assert world.run("ops/learnings.py", "stored").code == 0
+    assert world.run("memory/learnings.py", "stored").code == 0
     assert "learnings" not in world.ping().text.lower()
     with (world.folder / "records/ledger.jsonl").open("a") as ledger:
         ledger.write((ROOT / "tests/e2e/sample_records/ledger.jsonl").read_text())
     first, second = world.ping(), world.ping()
     assert "learnings" in first.text.lower() and "learnings" not in second.text.lower() and first.code == QUIET
     packed(world, tmp_path)
-    assert world.run("ops/learnings.py", "stored").code == 0 and "learnings" not in world.ping().text.lower()
+    assert world.run("memory/learnings.py", "stored").code == 0 and "learnings" not in world.ping().text.lower()
 
 
 @covers("AC106")
@@ -2307,7 +2309,7 @@ def test_each_agent_is_told_what_to_ask_and_when() -> None:
         body = path.read_text().split("\n---\n", 1)[1]
         assert len(body.split()) < 130
         if path.stem not in ("crowd-panel", "event-analyst"):
-            assert f"python3 ops/ask.py find {path.stem}" in body and f"ops/ask.py read {path.stem}" in body
+            assert f"python3 fund.py ask find {path.stem}" in body and f"fund.py ask read {path.stem}" in body
 
 
 def test_every_criterion_has_a_test() -> None:
@@ -2316,9 +2318,9 @@ def test_every_criterion_has_a_test() -> None:
 
 SEND_THE_ORDER = """
 import json, sys
-from antpaper import execute
+from trading import execute
 order = json.loads(sys.argv[1])
-cfg = json.load(open("desk.json"))
+cfg = json.load(open("config/desk.json"))
 print(execute.execute(order["legs"], 1, order["quotes"], cfg, order["closing"], "floor", sleep=lambda _: None)["status"])
 """
 
@@ -2370,7 +2372,7 @@ FIRST_NAMES = ("SPY", "QQQ", "IWM", "ANT", "NVDA", "AMD", "SPCX", "AAPL", "MSFT"
 
 @covers("AC60", "AC61")
 def test_the_screen_covers_the_new_names_and_asks_only_companies_for_earnings(world: World) -> None:
-    listed = json.loads((ROOT / "desk.json").read_text())["universe"]
+    listed = json.loads((ROOT / "config/desk.json").read_text())["universe"]
     assert {u["symbol"] for u in listed} >= {*NEW_FUNDS, *NEW_COMPANIES, *FIRST_NAMES}
     assert all(u["sector"] and 0 < u["width"] <= 5 for u in listed)
     for ticker in (*NEW_FUNDS, *NEW_COMPANIES):
@@ -2382,3 +2384,35 @@ def test_the_screen_covers_the_new_names_and_asks_only_companies_for_earnings(wo
     assert {*NEW_FUNDS, *NEW_COMPANIES} <= found.keys()
     asked = {ticker for ticker, c in found.items() if any("earnings date" in item for item in c["look_up"])}
     assert asked & {*NEW_FUNDS, *NEW_COMPANIES} == set(NEW_COMPANIES)
+
+
+@covers("AC111")
+@pytest.mark.parametrize("line", ["from reporting import metrics", "def late() -> None:\n    import memory.brain"])
+def test_the_gate_refuses_an_import_from_a_higher_layer(world: World, line: str) -> None:
+    clean = world.run("-c", "from quality import gate; print(gate.layer_problems())")
+    assert clean.code == 0 and clean.text.strip().endswith("[]")
+    (world.folder / "trading/extra.py").write_text(line + "\n")
+    found = world.run("-c", "from quality import gate; print(gate.layer_problems())").text
+    assert "trading/extra.py" in found and ("reporting" in found or "memory" in found)
+    assert "layer_problems" in (ROOT / "quality/gate.py").read_text()
+
+
+@covers("AC112")
+@pytest.mark.parametrize(("busy", "pages", "alerts"), [(2, True, 0), (99, False, 1)])
+def test_a_busy_page_host_is_asked_again_for_a_short_time(world: World, tmp_path: Path, busy: int, pages: bool, alerts: int) -> None:
+    from reporting import publish_page
+    result = aws_run(world, tmp_path, TEST_RUN, page_busy=busy)
+    assert not result["failed"] and world.book_path.with_name("live.zip").exists() is pages
+    if pages:
+        assert len(aws_calls(world, "published")) == 1 + bool(result["sent"])
+    assert len([m for m in result["sent"] if "not published" in m["Message"]]) == alerts
+    assert sum(publish_page.BUSY_WAITS) <= 25
+
+
+@covers("AC113")
+def test_one_command_reaches_every_tool() -> None:
+    import fund
+    wrong = subprocess.run([sys.executable, "fund.py", "nothing"], cwd=ROOT, capture_output=True, text=True)
+    assert wrong.returncode != 0 and all(name in wrong.stderr for name in fund.COMMANDS)
+    for module in fund.COMMANDS.values():
+        assert (ROOT / f"{module.replace('.', '/')}.py").exists(), module

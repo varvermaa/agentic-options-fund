@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDERS = ("antpaper", "ops", ".claude")
-FILES = ("schema.graphql", "CLAUDE.md", "desk.json", "events.json", "config.json", "run_desk.py", "run_daily.py")
+FOLDERS = ("agents", "cloud", "config", "contracts", "storage", "memory", "quality", "reporting", "trading", ".claude")
+FILES = ("CLAUDE.md", "fund.py", "run_desk.py")
 TASK = {"goal": "Check SPY", "done_when": "a verdict with a source", "answer": {"verdict": "ok or not"}}
-REPLY = {"status": "done", "evidence": [{"claim": "cap is 10%", "source": "desk.json:1"}], "assumed": [], "against": "the file may be old", "answer": {"verdict": "ok"},
-         "confidence": 80, "check": "read the file", "files_read": ["desk.json"], "next_time": "same"}
+REPLY = {"status": "done", "evidence": [{"claim": "cap is 10%", "source": "config/desk.json:1"}], "assumed": [], "against": "the file may be old", "answer": {"verdict": "ok"},
+         "confidence": 80, "check": "read the file", "files_read": ["config/desk.json"], "next_time": "same"}
 
 
 @pytest.fixture
@@ -34,29 +34,29 @@ def run(office: Path, *command: str, text: str = "") -> tuple[int, str]:
 
 
 def ask(office: Path, seat: str = "risk-manager", **changes: Any) -> tuple[int, str]:
-    return run(office, "ops/talk.py", "ask", seat, json.dumps({**TASK, **changes}))
+    return run(office, "agents/talk.py", "ask", seat, json.dumps({**TASK, **changes}))
 
 
 def reply(office: Path, task_id: str, **changes: Any) -> tuple[int, str]:
-    return run(office, "ops/talk.py", "reply", text=json.dumps({"id": task_id, **REPLY, **changes}))
+    return run(office, "agents/talk.py", "reply", text=json.dumps({"id": task_id, **REPLY, **changes}))
 
 
 def test_a_task_carries_the_seats_code_and_the_reply_is_recorded(office: Path) -> None:
     code, printed = ask(office)
     task_id = printed.splitlines()[0]
     task_file = (office / "state/talk" / f"{task_id}.md").read_text()
-    assert code == 0 and "ops/checks.py" in task_file and "type SeatReply" in task_file
+    assert code == 0 and "trading/checks.py" in task_file and "type SeatReply" in task_file
     assert reply(office, task_id)[0] == 0
     last = json.loads((office / "records/ledger.jsonl").read_text().splitlines()[-1])
     assert last["seat"] == "risk-manager" and last["outcome"].startswith("success")
-    assert run(office, "ops/talk.py", "open")[1].strip() == "no open tasks"
+    assert run(office, "agents/talk.py", "open")[1].strip() == "no open tasks"
 
 
 @pytest.mark.parametrize(
     ("changes", "complaint"),
     [
         ({"evidence": [{"claim": "x", "source": "missing/file.py"}]}, "source not found"),
-        ({"evidence": [{"claim": "x", "source": "desk.json:99999"}]}, "past the end"),
+        ({"evidence": [{"claim": "x", "source": "config/desk.json:99999"}]}, "past the end"),
         ({"confidence": 300}, "confidence"),
         ({"against": ""}, "against"),
         ({"status": "question"}, "needs 'ask'"),
@@ -75,13 +75,13 @@ def test_vague_tasks_and_unknown_seats_are_rejected(office: Path) -> None:
 
 
 def test_a_rule_prints_its_own_source_code() -> None:
-    assert "def earned_risk_frac(" in run(ROOT, "ops/brief.py", "rule", "D4")[1]
-    assert run(ROOT, "ops/brief.py", "rule", "Z9")[0] == 1
+    assert "def earned_risk_frac(" in run(ROOT, "memory/brief.py", "rule", "D4")[1]
+    assert run(ROOT, "memory/brief.py", "rule", "Z9")[0] == 1
 
 
 @pytest.mark.parametrize("setting", ["risk_per_trade_frac", "max_heat_frac", "stop_loss_mult"])
 def test_the_gate_refuses_a_changed_client_limit(office: Path, setting: str) -> None:
-    desk = json.loads((office / "desk.json").read_text())
-    (office / "desk.json").write_text(json.dumps({**desk, setting: desk[setting] * 2}))
-    printed = run(office, "-c", "from ops import gate; print(gate.client_limits())")[1]
+    desk = json.loads((office / "config/desk.json").read_text())
+    (office / "config/desk.json").write_text(json.dumps({**desk, setting: desk[setting] * 2}))
+    printed = run(office, "-c", "from quality import gate; print(gate.client_limits())")[1]
     assert setting in printed
