@@ -1251,21 +1251,43 @@ class Client:
     def get_object(self, Bucket, Key, **_):
         with open(os.path.join(os.environ["STORE"], Key), "rb") as file: return {"Body": io.BytesIO(file.read())}
 sys.modules["boto3"] = types.SimpleNamespace(client=lambda *a, **k: Client(), resource=boto3.resource)
-code = json.load(open(sys.argv[1]))["Resources"]["Checker"]["Properties"]["Code"]["ZipFile"]
-space = {"__name__": "index"}
-exec(compile(code, "index.py", "exec"), space)
-failed = ""
+boxes = json.load(open(sys.argv[1]))["Resources"]
+secret_id = os.environ.pop("SECRET_ID")
+def call(name, event):
+    given = boxes[name]["Properties"]["Environment"]["Variables"]
+    for key in ("JOB", "PUBLISHER", "SECRET_ID"): os.environ.pop(key, None)
+    if "JOB" in given: os.environ["JOB"] = given["JOB"]
+    if "PUBLISHER" in given: os.environ["PUBLISHER"] = given["PUBLISHER"]["Ref"]
+    if "SECRET_ID" in given: os.environ["SECRET_ID"] = secret_id
+    space = {"__name__": "index"}
+    exec(compile(boxes[name]["Properties"]["Code"]["ZipFile"], "index.py", "exec"), space)
+    return space["handler"](event, None)
+called, failures, ran = [], [], []
+def invoke(FunctionName, InvocationType, Payload=b"{}"):
+    assert InvocationType == "Event"
+    called.append((FunctionName, json.loads(Payload)))
+    return {"StatusCode": 202}
+Client.invoke = staticmethod(invoke)
 for event in json.loads(sys.argv[2]):
-    try: returned.append(space["handler"](event, None))
-    except Exception as e: failed = str(e) or type(e).__name__
-print(json.dumps({"returned": returned, "failed": failed, "kept": sorted(kept)}))
+    said = []
+    for name in ("ExitWatcher", "Recorder"):
+        queue = [(name, event)]
+        while queue:
+            name, asked = queue.pop(0)
+            ran.append(name)
+            try: said.append(call(name, asked))
+            except Exception as e: failures.append(str(e) or type(e).__name__)
+            queue += called
+            called.clear()
+    returned.append(" ".join(s for s in said if s) or None)
+print(json.dumps({"returned": returned, "failed": failures[0] if failures else "", "kept": sorted(kept), "ran": ran}))
 """
 SCHEDULED = {"source": "schedule"}
 
 
 def aws_run(world: World, folder: Path, *events: dict[str, Any], storage_down: bool = False, tables_down: bool = False, page_down: bool = False,
             bill_down: bool = False, learnings: str = "stored", page_busy: int = 0) -> dict[str, Any]:
-    """Runs the code inside the AWS setup file, with the fund's copy standing in for the published code."""
+    """Runs each function of the AWS setup file with only the settings its box gives it, with the fund's copy standing in for the published code."""
     world.save()
     before = raised(world)
     store = folder / "store/learnings/learnings.tar.gz"
@@ -1357,28 +1379,81 @@ def allowed_tables(role: str) -> set[tuple[str, str]]:
     return found
 
 
-def used_tables(world: World) -> set[tuple[str, str]]:
-    return {(c["action"], c["name"]) for c in aws_calls(world, "table")}
+def used_tables(world: World, job: str = "") -> set[tuple[str, str]]:
+    return {(c["action"], c["name"]) for c in aws_calls(world, "table") if c["job"] == job}
 
 
-@covers("AC133")
-def test_the_checker_may_use_exactly_the_tables_it_uses(world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@covers("AC133", "AC134")
+def test_each_function_may_use_exactly_the_tables_it_uses(world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     closed_put_spread(world)
     filled_t_bills(world, "10000")
     paper_trades(world)
     missed_trade(world)
     from_private_state(world)
-    world.hold_spread("SPY", close_cost=0.8)
+    world.hold_spread("SPY", close_cost=0.2)
+    world.set_minutes_to_close(MIDDAY)
+    closing(world, on=False)
     monkeypatch.setenv("ROW_LOST", "fund-expenses order-2")
     aws_run(world, tmp_path, TEST_RUN)
-    assert used_tables(world) == allowed_tables("CheckerRole")
+    shutil.rmtree(tmp_path / "work")
+    aws_run(world, tmp_path, TEST_RUN, page_down=True)
+    for job, role in (("watch", "ExitWatcherRole"), ("record", "RecorderRole"), ("publish", "PublisherRole")):
+        assert used_tables(world, job) == allowed_tables(role), role
 
 
-@covers("AC133")
-def test_the_checker_may_publish_only_to_the_page_in_the_setup_file() -> None:
+def may(role: str) -> str:
     setup = json.loads((ROOT / "cloud/exit-watch.json").read_text())["Resources"]
-    target, = [s["Resource"] for s in setup["CheckerRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"] if "amplify" in json.dumps(s["Action"])]
-    assert target == {"Fn::Sub": "${Page.Arn}/*"}
+    return json.dumps(setup[role]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"])
+
+
+@covers("AC133", "AC134")
+def test_each_function_may_do_only_its_own_job() -> None:
+    setup = json.loads((ROOT / "cloud/exit-watch.json").read_text())["Resources"]
+    watcher, recorder, publisher = (may(f"{name}Role") for name in ("ExitWatcher", "Recorder", "Publisher"))
+    assert allowed_tables("ExitWatcherRole") == {("dynamodb:PutItem", "fund-alerts")} and "s3:" not in watcher and "ce:" not in watcher
+    assert "secretsmanager" in watcher and "secretsmanager" in recorder and "secretsmanager" not in publisher
+    assert "Keys" not in json.dumps(setup["Publisher"]) and {action for action, _ in allowed_tables("PublisherRole")} == {"dynamodb:Scan", "dynamodb:PutItem"}
+    assert '"${Page.Arn}/*"' in publisher and "amplify" not in watcher + recorder and "s3:" not in publisher
+    for role in (watcher, recorder):
+        invoke, = [s for s in json.loads(role) if s["Action"] == "lambda:InvokeFunction"]
+        assert invoke["Resource"] == {"Fn::GetAtt": ["Publisher", "Arn"]}
+    assert "lambda:InvokeFunction" not in publisher and not {"Checker", "CheckerRole"} & set(setup)
+
+
+@covers("AC134")
+def test_the_watcher_starts_every_five_minutes_and_the_recorder_every_market_hour() -> None:
+    setup = json.loads((ROOT / "cloud/exit-watch.json").read_text())["Resources"]
+    started = {box["Properties"]["Target"]["Arn"]["Fn::GetAtt"][0]: box["Properties"] for box in setup.values() if box["Type"] == "AWS::Scheduler::Schedule"}
+    assert set(started) == {"ExitWatcher", "Recorder"} and started["ExitWatcher"]["ScheduleExpression"] == "rate(5 minutes)"
+    assert started["Recorder"]["ScheduleExpression"] == "cron(45 9-16 ? * MON-FRI *)" and started["Recorder"]["ScheduleExpressionTimezone"] == "America/New_York"
+
+
+@covers("AC134")
+def test_a_broken_record_or_page_never_stops_a_close(world: World, tmp_path: Path) -> None:
+    world.hold_spread("SPY", close_cost=0.2)
+    world.set_minutes_to_close(MIDDAY)
+    closing(world, on=True)
+    (world.folder / "reporting/fund_tables.py").write_text("raise SystemExit('broken')")
+    (world.folder / "reporting/publish_page.py").write_text("raise SystemExit('broken')")
+    result = aws_run(world, tmp_path, SCHEDULED)
+    assert option_orders(world)[0]["status"] == "filled" and any("tables were not written" in m["Message"] for m in result["sent"])
+
+
+@covers("AC134")
+def test_a_failed_record_never_hides_a_failed_watcher(world: World, tmp_path: Path) -> None:
+    (world.folder / "config/desk.json").write_text("broken")
+    told = [m["Message"] for m in aws_run(world, tmp_path, SCHEDULED)["sent"]]
+    assert all(any(f"The {job} job failed" in text for text in told) for job in ("watch", "record"))
+
+
+@covers("AC134")
+def test_the_page_is_published_after_a_save_and_after_a_new_alert_only(world: World, tmp_path: Path) -> None:
+    world.hold_spread("SPY", close_cost=0.2)
+    world.set_minutes_to_close(MIDDAY)
+    closing(world, on=False)
+    first = aws_run(world, tmp_path, SCHEDULED)
+    again = aws_run(world, tmp_path, SCHEDULED)
+    assert first["ran"] == ["ExitWatcher", "Publisher", "Recorder", "Publisher"] and again["ran"] == ["ExitWatcher", "Recorder"]
 
 
 @covers("AC81")
@@ -2487,7 +2562,7 @@ def test_a_busy_page_host_is_asked_again_for_a_short_time(world: World, tmp_path
     result = aws_run(world, tmp_path, TEST_RUN, page_busy=busy)
     assert not result["failed"] and world.book_path.with_name("live.zip").exists() is pages
     if pages:
-        assert len(aws_calls(world, "published")) == 1 + bool(result["sent"])
+        assert len(aws_calls(world, "published")) == 1
     assert len([m for m in result["sent"] if "not published" in m["Message"]]) == alerts
     assert sum(publish_page.BUSY_WAITS) <= 25
     assert "amplify:ListJobs" in (ROOT / "cloud/exit-watch.json").read_text()

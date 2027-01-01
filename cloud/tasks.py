@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The task AWS runs: `python3 fund.py tasks schedule|test` closes what is due when switched on, keeps the day's data and prints one JSON object."""
+"""The task AWS runs: `python3 fund.py tasks schedule|test [watch|record|publish]` does that job, or all of them, and prints one JSON object."""
 import contextlib
 import datetime as dt
 import gzip
@@ -232,10 +232,10 @@ def read_learnings() -> bool:
     return True
 
 
-def write_tables(seconds: float, read: bool) -> tuple[list[tuple[str, str]], str]:
-    """Runs the table writer and page publisher as its own process, so this one's guard stays: ((kind, what went wrong), the rows read back)."""
+def write_tables(seconds: float, read: bool, page: bool) -> tuple[list[tuple[str, str]], str]:
+    """Runs the table writer, and the page publisher when asked, as its own process, so this one's guard stays: ((kind, what went wrong), the rows read back)."""
     try:
-        command = [sys.executable, "reporting/fund_tables.py", "save", *([] if read else ["without-records"])]
+        command = [sys.executable, "reporting/fund_tables.py", "save", *([] if read else ["without-records"]), *([] if page else ["without-page"])]
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=max(seconds, 1))
         if done.returncode:
             return [("tables", f"The tables were not written: {(done.stderr.strip().splitlines() or ['no output'])[-1][:300]}")], ""
@@ -251,7 +251,7 @@ def write_tables(seconds: float, read: bool) -> tuple[list[tuple[str, str]], str
     return found + [(kind, told[kind]) for kind in ("history", "bill", "evaluations", "page") if told.get(kind)], checked
 
 
-def tables_when_due(cfg: dict[str, Any], now: dt.datetime, used: float, test: bool) -> tuple[list[Alert], str]:
+def tables_when_due(cfg: dict[str, Any], now: dt.datetime, used: float, test: bool, page: bool) -> tuple[list[Alert], str]:
     """On a test run, and once in each clock hour while the market is open; rows left out are told on a test run and in the day's last hour."""
     marker = Path(os.environ.get("WORK_FOLDER", "/tmp/fund")) / f"tables-{now:%Y-%m-%d-%H}"
     clock = {} if test else alpaca.clock()
@@ -262,27 +262,31 @@ def tables_when_due(cfg: dict[str, Any], now: dt.datetime, used: float, test: bo
     last_hour = test or desk.in_window(clock, {**cfg, "trade_window_min": LAST_HOUR_MINUTES}, now)[0]
     read = read_learnings()
     unread = [] if read else [("learnings", "The learnings could not be read: the tables made from them were left as they were")]
-    wrong, checked = write_tables(min(TABLE_SECONDS, RUN_SECONDS - used), read)
+    wrong, checked = write_tables(min(TABLE_SECONDS, RUN_SECONDS - used), read, page)
     return [alert(f"{kind} {now.date()}", problem) for kind, problem in unread + wrong if kind != "rows" or last_hour], checked
 
 
-def tasks(test: bool) -> dict[str, Any]:
-    started = time.monotonic()
-    cfg, now = desk.cfg_load(), dt.datetime.now(desk.ET)
-    settings = json.loads((ROOT / "cloud/settings.json").read_text())
-    closing = settings.get("close") is True
+def watch_and_close(cfg: dict[str, Any], today: dt.date, closing: bool, started: float) -> tuple[list[Alert], str]:
+    """Closes what is due when switched on: (alerts, what the account holds in words)."""
     seen = watch.watch()
     alerts: list[Alert] = []
     lines = [f"ALARM {alarm}" for alarm in seen["alarms"]]
     if not closing:
         lines = [f"DUE {d['ticker']} {d['rule']}: close {d['contracts']}x {d['short_symbol']} / {d['long_symbol']}" for d in seen["due"]] + lines
     elif seen["due"] and seen["market_open"]:
-        close_in_time(seen["due"], cfg, now.date(), alerts, RUN_SECONDS - (time.monotonic() - started))
+        close_in_time(seen["due"], cfg, today, alerts, RUN_SECONDS - (time.monotonic() - started))
     if lines:
         text = "\n".join(lines if closing else [*lines, "Closing is switched off, so no order was placed."])
         alerts.append(alert(text, text))
+    state, switch = "open" if seen["market_open"] else "closed", "on" if closing else "off"
+    return alerts, f"The market is {state}. Closing is {switch}. Spreads open: {seen['spreads']}."
+
+
+def record(cfg: dict[str, Any], keep_quotes: bool, started: float, test: bool, page: bool) -> tuple[list[Alert], list[dict[str, str]], str]:
+    """Keeps the day's data and writes the tables: (alerts, files to store, what reading the rows back showed)."""
+    alerts: list[Alert] = []
     files: list[dict[str, str]] = []
-    if settings.get("keep_quotes") is True:
+    if keep_quotes:
         try:
             files, problems = keep_before_the_close(cfg, dt.datetime.now(desk.ET), time.monotonic() - started)
             alerts += problems
@@ -290,22 +294,51 @@ def tasks(test: bool) -> dict[str, Any]:
             alerts.append(alert("keeping failed", f"Could not save today's data: {str(e)[:200]}"))
     checked = ""
     try:
-        wrong, checked = tables_when_due(cfg, dt.datetime.now(desk.ET), time.monotonic() - started, test)
+        wrong, checked = tables_when_due(cfg, dt.datetime.now(desk.ET), time.monotonic() - started, test, page)
         alerts += wrong
     except Exception as e:
         alerts.append(alert("tables failed", f"The tables were not written: {str(e)[:200]}"))
-    state, switch = "open" if seen["market_open"] else "closed", "on" if closing else "off"
-    return {"mail": alerts, "files": files,
-            "summary": f"The market is {state}. Closing is {switch}. Spreads open: {seen['spreads']}. {checked}".strip()}
+    return alerts, files, checked
+
+
+def publish(app: object) -> dict[str, Any]:
+    """The publisher's whole job, on the tables alone."""
+    from reporting import fund_tables, publish_page
+    fund_tables.write_only_to_aws()
+    problem = publish_page.publish()
+    if problem:
+        with contextlib.suppress(Exception):
+            if not fund_tables.stored(fund_tables.database(), "fund-days"):
+                return {"summary": "Nothing has been saved yet, so there is no page to publish."}
+    alerts = [alert(f"page {dt.datetime.now(desk.ET).date()}", problem)] if problem else []
+    return {"mail": alerts, "summary": problem or ("The page was published." if app else "No page is set to be published.")}
+
+
+def tasks(test: bool, job: str = "") -> dict[str, Any]:
+    started = time.monotonic()
+    settings = json.loads((ROOT / "cloud/settings.json").read_text())
+    if job == "publish":
+        return publish(settings.get("page_app"))
+    cfg, now = desk.cfg_load(), dt.datetime.now(desk.ET)
+    alerts, held = ([], "") if job == "record" else watch_and_close(cfg, now.date(), settings.get("close") is True, started)
+    if job == "watch":
+        return {"mail": alerts, "summary": f"The exit watcher works. {held}"}
+    more, files, checked = record(cfg, settings.get("keep_quotes") is True, started, test, not job)
+    done = {"mail": alerts + more, "files": files, "summary": f"{held} {checked}".strip()}
+    return done | {"saved": bool(checked)} if job else done
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["schedule"], ["test"]):
-        sys.exit(__doc__)
-    allow_only_exits()
+    match sys.argv[1:]:
+        case ["schedule" | "test" as mode, *job] if job in ([], ["watch"], ["record"], ["publish"]):
+            pass
+        case _:
+            sys.exit(__doc__)
+    if job != ["publish"]:
+        allow_only_exits()
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            result = tasks(sys.argv[1] == "test")
+            result = tasks(mode == "test", *job)
     except alpaca.AlpacaError as problem:
         sys.exit(watch.refusal(problem))
     print(json.dumps(result))

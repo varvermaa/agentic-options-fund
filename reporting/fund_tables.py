@@ -449,14 +449,14 @@ if __name__ == "__main__":
             write_only_to_aws()
             try:
                 tables, left_out, history = gather()
-                if only == ["without-records"]:
+                if "without-records" in only:
                     tables = {name: found for name, found in tables.items() if name not in FROM_RECORDS}
-                done = save(tables, [] if only == ["without-records"] else record_rows("data_checks"))
+                done = save(tables, [] if "without-records" in only else record_rows("data_checks"))
             except Exception as problem:
                 sys.exit(" ".join(f"{type(problem).__name__}: {problem}".split())[:300])
             from reporting import publish_page
             differences = f"Rows read back from the tables differ: {'; '.join(done.differences)}"[:300] if done.differences else None
             print(json.dumps({"problems": left_out, "history": history, "bill": done.bill, "stored": {"same": done.same, "of": done.written},
-                              "differences": differences, "evaluations": done.evaluations, "page": publish_page.publish()}))
+                              "differences": differences, "evaluations": done.evaluations, "page": None if "without-page" in only else publish_page.publish()}))
         case _:
             sys.exit(__doc__)

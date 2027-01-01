@@ -61,10 +61,8 @@ def on_tables(action: str | list[str], *tables: str) -> dict[str, object]:
     return allow(action, [arn(box(table)) for table in tables])
 
 
-def checker_table_statements() -> list[dict[str, object]]:
-    """The checker reads no events, which it only writes, and writes no calls to models, which it only reads."""
-    tables = json.loads(TABLES.read_text())
-    return [on_tables("dynamodb:Scan", *(t for t in tables if t != "fund-events")), on_tables("dynamodb:PutItem", *(t for t in tables if t != "fund-ai-calls"))]
+def tables_but(*left_out: str) -> list[str]:
+    return [table for table in json.loads(TABLES.read_text()) if table not in left_out]
 
 
 def page_statement() -> dict[str, object]:
@@ -120,10 +118,41 @@ def existing() -> dict[str, dict[str, Any]]:
     return found
 
 
+def function(name: str, job: str, about: str, variables: dict[str, object], *may: dict[str, object]) -> dict[str, dict[str, Any]]:
+    """One of the three functions the exit watcher is split into, with its own logs and only what its job needs."""
+    run = resource("AWS::Lambda::Function", Description=about, Runtime="python3.13", Architectures=["arm64"], MemorySize=512, Timeout=300,
+                   Handler="index.handler", Role=arn(f"{name}Role"), Code={"ZipFile": HANDLER.read_text()}, LoggingConfig={"LogGroup": ref(f"{name}Logs")},
+                   Environment={"Variables": {"JOB": job, **variables, "CODE_URL": CODE_URL}})
+    logs = allow(["logs:CreateLogStream", "logs:PutLogEvents"], arn(f"{name}Logs"))
+    return {f"{name}Logs": log_group(), f"{name}Role": role("lambda.amazonaws.com", logs, *may), name: run}
+
+
+def scheduled(name: str, **when: str) -> dict[str, dict[str, Any]]:
+    target = {"Arn": arn(name), "RoleArn": arn("ScheduleRole"), "Input": json.dumps({"source": "schedule"}), "RetryPolicy": {"MaximumRetryAttempts": 0}}
+    return {f"{name}Schedule": resource("AWS::Scheduler::Schedule", **when, FlexibleTimeWindow={"Mode": "OFF"}, Target=target),
+            f"{name}NoRetry": resource("AWS::Lambda::EventInvokeConfig", FunctionName=ref(name), Qualifier="$LATEST", MaximumRetryAttempts=0)}
+
+
+def exit_watch() -> dict[str, dict[str, Any]]:
+    """The watcher closes, the recorder saves and the publisher shows: a failure in the last two never stops a close."""
+    keys, publisher = allow("secretsmanager:GetSecretValue", ref("Keys")), allow("lambda:InvokeFunction", arn("Publisher"))
+    reads_keys: dict[str, object] = {"SECRET_ID": ref("Keys"), "PUBLISHER": ref("Publisher")}
+    return {
+        **function("ExitWatcher", "watch", ABOUT, reads_keys, keys, on_tables("dynamodb:PutItem", "fund-alerts"), publisher),
+        **function("Recorder", "record", "Saves the fund's tables and the day's quotes; it places no order of its own.",
+                   {**reads_keys, "BUCKET": ref("Store")}, keys, allow("s3:PutObject", {"Fn::Sub": "${Store.Arn}/*"}),
+                   allow("s3:GetObject", {"Fn::Sub": "${Store.Arn}/learnings/*"}),
+                   on_tables("dynamodb:Scan", *tables_but("fund-events", "fund-scores", "fund-alerts", "fund-ai-calls")),
+                   on_tables("dynamodb:PutItem", *tables_but("fund-ai-calls")), allow("ce:GetCostAndUsage", "*"), publisher),
+        **function("Publisher", "publish", "Publishes the web page from the tables; it has no account keys.", {},
+                   on_tables("dynamodb:Scan", *tables_but("fund-events")), on_tables("dynamodb:PutItem", "fund-alerts"), page_statement()),
+        "ScheduleRole": role("scheduler.amazonaws.com", allow("lambda:InvokeFunction", [arn("ExitWatcher"), arn("Recorder")])),
+        **scheduled("ExitWatcher", ScheduleExpression="rate(5 minutes)"),
+        **scheduled("Recorder", ScheduleExpression="cron(45 9-16 ? * MON-FRI *)", ScheduleExpressionTimezone="America/New_York"),
+    }
+
+
 def template() -> dict[str, Any]:
-    checker = resource("AWS::Lambda::Function", Description=ABOUT, Runtime="python3.13", Architectures=["arm64"], MemorySize=512, Timeout=300,
-                       Handler="index.handler", Role=arn("CheckerRole"), Code={"ZipFile": HANDLER.read_text()}, LoggingConfig={"LogGroup": ref("Logs")},
-                       Environment={"Variables": {"SECRET_ID": ref("Keys"), "CODE_URL": CODE_URL, "BUCKET": ref("Store")}})
     return {
         "AWSTemplateFormatVersion": "2010-09-09",
         "Description": ABOUT,
@@ -133,22 +162,13 @@ def template() -> dict[str, Any]:
         },
         "Resources": {
             "Keys": resource("AWS::SecretsManager::Secret", SecretString={"Fn::Sub": '{"id":"${AlpacaKeyId}","key":"${AlpacaSecretKey}"}'}),
-            "Logs": log_group(),
             "Store": private_bucket(),
-            "CheckerRole": role("lambda.amazonaws.com", allow(["logs:CreateLogStream", "logs:PutLogEvents"], arn("Logs")),
-                                allow("secretsmanager:GetSecretValue", ref("Keys")), allow("s3:PutObject", {"Fn::Sub": "${Store.Arn}/*"}),
-                                allow("s3:GetObject", {"Fn::Sub": "${Store.Arn}/learnings/*"}),
-                                *checker_table_statements(), allow("ce:GetCostAndUsage", "*"), page_statement()),
-            "Checker": checker,
-            "ScheduleRole": role("scheduler.amazonaws.com", allow("lambda:InvokeFunction", arn("Checker"))),
-            "Schedule": resource("AWS::Scheduler::Schedule", ScheduleExpression="rate(5 minutes)", FlexibleTimeWindow={"Mode": "OFF"},
-                                 Target={"Arn": arn("Checker"), "RoleArn": arn("ScheduleRole"), "Input": json.dumps({"source": "schedule"}),
-                                                                      "RetryPolicy": {"MaximumRetryAttempts": 0}}),
-            "NoRetry": resource("AWS::Lambda::EventInvokeConfig", FunctionName=ref("Checker"), Qualifier="$LATEST", MaximumRetryAttempts=0),
+            **exit_watch(),
             **workers(),
             **existing(),
         },
-        "Outputs": {"FunctionName": {"Value": ref("Checker")}, "WorkersName": {"Value": ref("Workers")}},
+        "Outputs": {"FunctionName": {"Value": ref("ExitWatcher")}, "RecorderName": {"Value": ref("Recorder")},
+                    "PublisherName": {"Value": ref("Publisher")}, "WorkersName": {"Value": ref("Workers")}},
     }
 
 

@@ -24,14 +24,6 @@
     }
    }
   },
-  "Logs": {
-   "Type": "AWS::Logs::LogGroup",
-   "Properties": {
-    "RetentionInDays": 14
-   },
-   "DeletionPolicy": "Delete",
-   "UpdateReplacePolicy": "Delete"
-  },
   "Store": {
    "Type": "AWS::S3::Bucket",
    "Properties": {
@@ -54,7 +46,15 @@
    "DeletionPolicy": "Retain",
    "UpdateReplacePolicy": "Retain"
   },
-  "CheckerRole": {
+  "ExitWatcherLogs": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 14
+   },
+   "DeletionPolicy": "Delete",
+   "UpdateReplacePolicy": "Delete"
+  },
+  "ExitWatcherRole": {
    "Type": "AWS::IAM::Role",
    "Properties": {
     "AssumeRolePolicyDocument": {
@@ -83,7 +83,123 @@
          ],
          "Resource": {
           "Fn::GetAtt": [
-           "Logs",
+           "ExitWatcherLogs",
+           "Arn"
+          ]
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "secretsmanager:GetSecretValue",
+         "Resource": {
+          "Ref": "Keys"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "dynamodb:PutItem",
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "AlertsTable",
+            "Arn"
+           ]
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
+         "Action": "lambda:InvokeFunction",
+         "Resource": {
+          "Fn::GetAtt": [
+           "Publisher",
+           "Arn"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "ExitWatcher": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Description": "Watches an Alpaca paper account for spreads that are due to close and raises an alert on its web page. It closes them when the published settings say so, and never opens one.",
+    "Runtime": "python3.13",
+    "Architectures": [
+     "arm64"
+    ],
+    "MemorySize": 512,
+    "Timeout": 300,
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "ExitWatcherRole",
+      "Arn"
+     ]
+    },
+    "Code": {
+     "ZipFile": "import contextlib\nimport datetime as dt\nimport io\nimport json\nimport os\nimport shutil\nimport subprocess\nimport sys\nimport tarfile\nimport tempfile\nimport time\nimport urllib.request\nfrom pathlib import Path\nfrom typing import Any\n\nimport boto3  # type: ignore[import-not-found]\n\ntype Strs = dict[str, str]\n\n\ndef code_of(work: Path) -> Path:\n    copy = work / \"code\"\n    if not copy.is_dir() or time.time() - copy.stat().st_mtime > 600:\n        work.mkdir(parents=True, exist_ok=True)\n        tmp = Path(tempfile.mkdtemp(dir=work))\n        try:\n            with urllib.request.urlopen(os.environ[\"CODE_URL\"], timeout=30) as reply, tarfile.open(fileobj=io.BytesIO(reply.read())) as tar:\n                tar.extractall(tmp, filter=\"data\")\n            shutil.rmtree(copy, ignore_errors=True)\n            tmp.rename(copy)\n            os.utime(copy)\n        except Exception:\n            if not copy.is_dir():\n                raise\n        finally:\n            shutil.rmtree(tmp, ignore_errors=True)\n    return next(copy.glob(\"*/cloud/tasks.py\")).parent.parent\n\n\ndef mask(text: str, keys: Strs) -> str:\n    for value in keys.values():\n        text = text.replace(value, \"***\")\n    return text\n\n\ndef run(work: Path, mode: str, job: str, keys: Strs) -> dict[str, Any]:\n    code = code_of(work)\n    copy = work / \"learnings.tar.gz\"\n    if job == \"record\":\n        copy.unlink(missing_ok=True)\n        with contextlib.suppress(Exception):\n            copy.write_bytes(boto3.client(\"s3\").get_object(Bucket=os.environ[\"BUCKET\"], Key=f\"learnings/{copy.name}\")[\"Body\"].read())\n    secret = {f\"APCA_API_{k}\": keys[v] for k, v in ((\"KEY_ID\", \"id\"), (\"SECRET_KEY\", \"key\")) if keys}\n    env = os.environ | secret | {\"PYTHONTZPATH\": f\"/usr/share/zoneinfo:{code}/cloud/zoneinfo\"}\n    done = subprocess.run([sys.executable, \"cloud/tasks.py\", mode, job], cwd=code, env=env, capture_output=True, text=True, timeout=240)\n    if done.returncode:\n        last = (done.stderr.strip().splitlines() or [\"no output\"])[-1]\n        raise RuntimeError(f\"cloud/tasks.py failed: {mask(last, keys)[:300]}\")\n    return dict(json.loads(done.stdout))\n\n\ndef alert(key: str, text: str, keys: Strs) -> bool:\n    now = dt.datetime.now(dt.UTC)\n    row = {\"alert_id\": f\"{now.date()} {mask(key, keys)[:300]}\", \"time\": now.isoformat(timespec=\"seconds\"), \"text\": mask(text, keys)}\n    try:\n        boto3.resource(\"dynamodb\").Table(\"fund-alerts\").put_item(Item=row, ConditionExpression=\"attribute_not_exists(alert_id)\")\n        return True\n    except Exception as e:\n        if \"Conditional\" not in type(e).__name__:\n            print(type(e))\n        return False\n\n\ndef publish(event: dict[str, Any]) -> None:\n    with contextlib.suppress(Exception):\n        boto3.client(\"lambda\").invoke(FunctionName=os.environ[\"PUBLISHER\"], InvocationType=\"Event\", Payload=json.dumps(event))\n\n\ndef save(files: list[Strs]) -> list[str]:\n    failed = []\n    for f in files:\n        try:\n            boto3.client(\"s3\").put_object(Bucket=os.environ[\"BUCKET\"], Key=f[\"name\"], Body=Path(f[\"path\"]).read_bytes())\n        except Exception:\n            failed.append(f[\"name\"])\n    return failed\n\n\ndef handler(event: dict[str, Any], context: object) -> str | None:\n    work = Path(os.environ.get(\"WORK_FOLDER\", \"/tmp/fund\"))\n    timed = event.get(\"source\") == \"schedule\"\n    job, secret = os.environ[\"JOB\"], os.environ.get(\"SECRET_ID\")\n    keys = json.loads(boto3.client(\"secretsmanager\").get_secret_value(SecretId=secret)[\"SecretString\"]) if secret else {}\n    try:\n        done = run(work, \"schedule\" if timed else \"test\", job, keys)\n    except Exception as e:\n        if alert(f\"{job} failed\", f\"The {job} job failed: {e}\"[:400], keys):\n            publish(event)\n        raise\n    new = [alert(m[\"key\"], m[\"text\"], keys) for v in done.values() if type(v) is list for m in v if \"text\" in m]\n    lost = save(done.get(\"files\", []))\n    if lost:\n        new.append(alert(\"not saved\", f\"{len(lost)} files were not saved, such as {lost[0]}.\", keys))\n    if done.get(\"saved\") or any(new):\n        publish(event)\n    return None if timed else str(done.get(\"summary\", \"\"))\n"
+    },
+    "LoggingConfig": {
+     "LogGroup": {
+      "Ref": "ExitWatcherLogs"
+     }
+    },
+    "Environment": {
+     "Variables": {
+      "JOB": "watch",
+      "SECRET_ID": {
+       "Ref": "Keys"
+      },
+      "PUBLISHER": {
+       "Ref": "Publisher"
+      },
+      "CODE_URL": "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live"
+     }
+    }
+   }
+  },
+  "RecorderLogs": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 14
+   },
+   "DeletionPolicy": "Delete",
+   "UpdateReplacePolicy": "Delete"
+  },
+  "RecorderRole": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "Policies": [
+     {
+      "PolicyName": "only-what-it-needs",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+         ],
+         "Resource": {
+          "Fn::GetAtt": [
+           "RecorderLogs",
            "Arn"
           ]
          }
@@ -181,25 +297,7 @@
           },
           {
            "Fn::GetAtt": [
-            "AlertsTable",
-            "Arn"
-           ]
-          },
-          {
-           "Fn::GetAtt": [
             "LessonsTable",
-            "Arn"
-           ]
-          },
-          {
-           "Fn::GetAtt": [
-            "AiCallsTable",
-            "Arn"
-           ]
-          },
-          {
-           "Fn::GetAtt": [
-            "ScoresTable",
             "Arn"
            ]
           }
@@ -308,6 +406,214 @@
         },
         {
          "Effect": "Allow",
+         "Action": "lambda:InvokeFunction",
+         "Resource": {
+          "Fn::GetAtt": [
+           "Publisher",
+           "Arn"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "Recorder": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Description": "Saves the fund's tables and the day's quotes; it places no order of its own.",
+    "Runtime": "python3.13",
+    "Architectures": [
+     "arm64"
+    ],
+    "MemorySize": 512,
+    "Timeout": 300,
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "RecorderRole",
+      "Arn"
+     ]
+    },
+    "Code": {
+     "ZipFile": "import contextlib\nimport datetime as dt\nimport io\nimport json\nimport os\nimport shutil\nimport subprocess\nimport sys\nimport tarfile\nimport tempfile\nimport time\nimport urllib.request\nfrom pathlib import Path\nfrom typing import Any\n\nimport boto3  # type: ignore[import-not-found]\n\ntype Strs = dict[str, str]\n\n\ndef code_of(work: Path) -> Path:\n    copy = work / \"code\"\n    if not copy.is_dir() or time.time() - copy.stat().st_mtime > 600:\n        work.mkdir(parents=True, exist_ok=True)\n        tmp = Path(tempfile.mkdtemp(dir=work))\n        try:\n            with urllib.request.urlopen(os.environ[\"CODE_URL\"], timeout=30) as reply, tarfile.open(fileobj=io.BytesIO(reply.read())) as tar:\n                tar.extractall(tmp, filter=\"data\")\n            shutil.rmtree(copy, ignore_errors=True)\n            tmp.rename(copy)\n            os.utime(copy)\n        except Exception:\n            if not copy.is_dir():\n                raise\n        finally:\n            shutil.rmtree(tmp, ignore_errors=True)\n    return next(copy.glob(\"*/cloud/tasks.py\")).parent.parent\n\n\ndef mask(text: str, keys: Strs) -> str:\n    for value in keys.values():\n        text = text.replace(value, \"***\")\n    return text\n\n\ndef run(work: Path, mode: str, job: str, keys: Strs) -> dict[str, Any]:\n    code = code_of(work)\n    copy = work / \"learnings.tar.gz\"\n    if job == \"record\":\n        copy.unlink(missing_ok=True)\n        with contextlib.suppress(Exception):\n            copy.write_bytes(boto3.client(\"s3\").get_object(Bucket=os.environ[\"BUCKET\"], Key=f\"learnings/{copy.name}\")[\"Body\"].read())\n    secret = {f\"APCA_API_{k}\": keys[v] for k, v in ((\"KEY_ID\", \"id\"), (\"SECRET_KEY\", \"key\")) if keys}\n    env = os.environ | secret | {\"PYTHONTZPATH\": f\"/usr/share/zoneinfo:{code}/cloud/zoneinfo\"}\n    done = subprocess.run([sys.executable, \"cloud/tasks.py\", mode, job], cwd=code, env=env, capture_output=True, text=True, timeout=240)\n    if done.returncode:\n        last = (done.stderr.strip().splitlines() or [\"no output\"])[-1]\n        raise RuntimeError(f\"cloud/tasks.py failed: {mask(last, keys)[:300]}\")\n    return dict(json.loads(done.stdout))\n\n\ndef alert(key: str, text: str, keys: Strs) -> bool:\n    now = dt.datetime.now(dt.UTC)\n    row = {\"alert_id\": f\"{now.date()} {mask(key, keys)[:300]}\", \"time\": now.isoformat(timespec=\"seconds\"), \"text\": mask(text, keys)}\n    try:\n        boto3.resource(\"dynamodb\").Table(\"fund-alerts\").put_item(Item=row, ConditionExpression=\"attribute_not_exists(alert_id)\")\n        return True\n    except Exception as e:\n        if \"Conditional\" not in type(e).__name__:\n            print(type(e))\n        return False\n\n\ndef publish(event: dict[str, Any]) -> None:\n    with contextlib.suppress(Exception):\n        boto3.client(\"lambda\").invoke(FunctionName=os.environ[\"PUBLISHER\"], InvocationType=\"Event\", Payload=json.dumps(event))\n\n\ndef save(files: list[Strs]) -> list[str]:\n    failed = []\n    for f in files:\n        try:\n            boto3.client(\"s3\").put_object(Bucket=os.environ[\"BUCKET\"], Key=f[\"name\"], Body=Path(f[\"path\"]).read_bytes())\n        except Exception:\n            failed.append(f[\"name\"])\n    return failed\n\n\ndef handler(event: dict[str, Any], context: object) -> str | None:\n    work = Path(os.environ.get(\"WORK_FOLDER\", \"/tmp/fund\"))\n    timed = event.get(\"source\") == \"schedule\"\n    job, secret = os.environ[\"JOB\"], os.environ.get(\"SECRET_ID\")\n    keys = json.loads(boto3.client(\"secretsmanager\").get_secret_value(SecretId=secret)[\"SecretString\"]) if secret else {}\n    try:\n        done = run(work, \"schedule\" if timed else \"test\", job, keys)\n    except Exception as e:\n        if alert(f\"{job} failed\", f\"The {job} job failed: {e}\"[:400], keys):\n            publish(event)\n        raise\n    new = [alert(m[\"key\"], m[\"text\"], keys) for v in done.values() if type(v) is list for m in v if \"text\" in m]\n    lost = save(done.get(\"files\", []))\n    if lost:\n        new.append(alert(\"not saved\", f\"{len(lost)} files were not saved, such as {lost[0]}.\", keys))\n    if done.get(\"saved\") or any(new):\n        publish(event)\n    return None if timed else str(done.get(\"summary\", \"\"))\n"
+    },
+    "LoggingConfig": {
+     "LogGroup": {
+      "Ref": "RecorderLogs"
+     }
+    },
+    "Environment": {
+     "Variables": {
+      "JOB": "record",
+      "SECRET_ID": {
+       "Ref": "Keys"
+      },
+      "PUBLISHER": {
+       "Ref": "Publisher"
+      },
+      "BUCKET": {
+       "Ref": "Store"
+      },
+      "CODE_URL": "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live"
+     }
+    }
+   }
+  },
+  "PublisherLogs": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 14
+   },
+   "DeletionPolicy": "Delete",
+   "UpdateReplacePolicy": "Delete"
+  },
+  "PublisherRole": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "Policies": [
+     {
+      "PolicyName": "only-what-it-needs",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+         ],
+         "Resource": {
+          "Fn::GetAtt": [
+           "PublisherLogs",
+           "Arn"
+          ]
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "dynamodb:Scan",
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "TradesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "PositionsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExitsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "DecisionsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "BacktestsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExperimentsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExpensesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "DaysTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "PaperTradesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "MissedTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "BillsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "AlertsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "LessonsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "AiCallsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ScoresTable",
+            "Arn"
+           ]
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
+         "Action": "dynamodb:PutItem",
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "AlertsTable",
+            "Arn"
+           ]
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
          "Action": [
           "amplify:ListJobs",
           "amplify:CreateDeployment",
@@ -323,10 +629,10 @@
     ]
    }
   },
-  "Checker": {
+  "Publisher": {
    "Type": "AWS::Lambda::Function",
    "Properties": {
-    "Description": "Watches an Alpaca paper account for spreads that are due to close and raises an alert on its web page. It closes them when the published settings say so, and never opens one.",
+    "Description": "Publishes the web page from the tables; it has no account keys.",
     "Runtime": "python3.13",
     "Architectures": [
      "arm64"
@@ -336,27 +642,22 @@
     "Handler": "index.handler",
     "Role": {
      "Fn::GetAtt": [
-      "CheckerRole",
+      "PublisherRole",
       "Arn"
      ]
     },
     "Code": {
-     "ZipFile": "import contextlib\nimport datetime as dt\nimport io\nimport json\nimport os\nimport shutil\nimport subprocess\nimport sys\nimport tarfile\nimport tempfile\nimport time\nimport urllib.request\nfrom pathlib import Path\nfrom typing import Any\n\nimport boto3  # type: ignore[import-not-found]\n\ntype Keys = dict[str, str]\n\n\ndef published_code(work: Path) -> Path:\n    copy = work / \"code\"\n    if not copy.is_dir() or time.time() - copy.stat().st_mtime > 600:\n        work.mkdir(parents=True, exist_ok=True)\n        fresh = Path(tempfile.mkdtemp(dir=work))\n        try:\n            with urllib.request.urlopen(os.environ[\"CODE_URL\"], timeout=30) as reply, tarfile.open(fileobj=io.BytesIO(reply.read())) as archive:\n                archive.extractall(fresh, filter=\"data\")\n            shutil.rmtree(copy, ignore_errors=True)\n            fresh.rename(copy)\n            os.utime(copy)\n        except Exception:\n            if not copy.is_dir():\n                raise\n        finally:\n            shutil.rmtree(fresh, ignore_errors=True)\n    return next(copy.glob(\"*/cloud/tasks.py\")).parent.parent\n\n\ndef python(work: Path, script: list[str], seconds: int, extra: Keys) -> Any:\n    code = published_code(work)\n    env = {**os.environ, **extra, \"PYTHONTZPATH\": f\"/usr/share/zoneinfo:{code}/cloud/zoneinfo\"}\n    return subprocess.run([sys.executable, *script], cwd=code, env=env, capture_output=True, text=True, timeout=seconds)\n\n\ndef masked(text: str, keys: Keys) -> str:\n    for value in keys.values():\n        text = text.replace(value, \"***\")\n    return text\n\n\ndef run(work: Path, mode: str, keys: Keys) -> dict[str, Any]:\n    published_code(work)\n    copy = work / \"learnings.tar.gz\"\n    copy.unlink(missing_ok=True)\n    with contextlib.suppress(Exception):\n        copy.write_bytes(boto3.client(\"s3\").get_object(Bucket=os.environ[\"BUCKET\"], Key=f\"learnings/{copy.name}\")[\"Body\"].read())\n    done = python(work, [\"cloud/tasks.py\", mode], 240, {\"APCA_API_KEY_ID\": keys[\"id\"], \"APCA_API_SECRET_KEY\": keys[\"key\"]})\n    if done.returncode:\n        error = (done.stderr.strip().splitlines() or [\"no output\"])[-1]\n        raise RuntimeError(f\"cloud/tasks.py failed: {masked(error, keys)[:300]}\")\n    return dict(json.loads(done.stdout))\n\n\ndef alert(key: str, text: str, keys: Keys) -> bool:\n    now = dt.datetime.now(dt.UTC)\n    row = {\"alert_id\": f\"{now.date()} {masked(key, keys)[:300]}\", \"time\": now.isoformat(timespec=\"seconds\"), \"text\": masked(text, keys)}\n    try:\n        boto3.resource(\"dynamodb\").Table(\"fund-alerts\").put_item(Item=row, ConditionExpression=\"attribute_not_exists(alert_id)\")\n        return True\n    except Exception as e:\n        if \"Conditional\" not in type(e).__name__:\n            print(type(e))\n        return False\n\n\ndef publish(work: Path) -> None:\n    with contextlib.suppress(Exception):\n        print(python(work, [\"reporting/publish_page.py\"], 50, {}).stdout)\n\n\ndef save(files: list[Keys]) -> list[str]:\n    failed = []\n    for file in files:\n        try:\n            boto3.client(\"s3\").put_object(Bucket=os.environ[\"BUCKET\"], Key=file[\"name\"], Body=Path(file[\"path\"]).read_bytes())\n        except Exception:\n            failed.append(file[\"name\"])\n    return failed\n\n\ndef handler(event: dict[str, Any], context: object) -> str | None:\n    work = Path(os.environ.get(\"WORK_FOLDER\", \"/tmp/fund\"))\n    timed = event.get(\"source\") == \"schedule\"\n    keys = json.loads(boto3.client(\"secretsmanager\").get_secret_value(SecretId=os.environ[\"SECRET_ID\"])[\"SecretString\"])\n    try:\n        done = run(work, \"schedule\" if timed else \"test\", keys)\n    except Exception as e:\n        if alert(\"failed\", f\"The exit watcher failed: {e}\"[:400], keys):\n            publish(work)\n        raise\n    new = [alert(m[\"key\"], m[\"text\"], keys) for v in done.values() if type(v) is list for m in v if \"text\" in m]\n    lost = save(done.get(\"files\", []))\n    if lost:\n        new.append(alert(\"not saved\", f\"{len(lost)} files were not saved, such as {lost[0]}.\", keys))\n    if any(new):\n        publish(work)\n    return None if timed else f\"The exit watcher works. {done.get('summary', '')}\"\n"
+     "ZipFile": "import contextlib\nimport datetime as dt\nimport io\nimport json\nimport os\nimport shutil\nimport subprocess\nimport sys\nimport tarfile\nimport tempfile\nimport time\nimport urllib.request\nfrom pathlib import Path\nfrom typing import Any\n\nimport boto3  # type: ignore[import-not-found]\n\ntype Strs = dict[str, str]\n\n\ndef code_of(work: Path) -> Path:\n    copy = work / \"code\"\n    if not copy.is_dir() or time.time() - copy.stat().st_mtime > 600:\n        work.mkdir(parents=True, exist_ok=True)\n        tmp = Path(tempfile.mkdtemp(dir=work))\n        try:\n            with urllib.request.urlopen(os.environ[\"CODE_URL\"], timeout=30) as reply, tarfile.open(fileobj=io.BytesIO(reply.read())) as tar:\n                tar.extractall(tmp, filter=\"data\")\n            shutil.rmtree(copy, ignore_errors=True)\n            tmp.rename(copy)\n            os.utime(copy)\n        except Exception:\n            if not copy.is_dir():\n                raise\n        finally:\n            shutil.rmtree(tmp, ignore_errors=True)\n    return next(copy.glob(\"*/cloud/tasks.py\")).parent.parent\n\n\ndef mask(text: str, keys: Strs) -> str:\n    for value in keys.values():\n        text = text.replace(value, \"***\")\n    return text\n\n\ndef run(work: Path, mode: str, job: str, keys: Strs) -> dict[str, Any]:\n    code = code_of(work)\n    copy = work / \"learnings.tar.gz\"\n    if job == \"record\":\n        copy.unlink(missing_ok=True)\n        with contextlib.suppress(Exception):\n            copy.write_bytes(boto3.client(\"s3\").get_object(Bucket=os.environ[\"BUCKET\"], Key=f\"learnings/{copy.name}\")[\"Body\"].read())\n    secret = {f\"APCA_API_{k}\": keys[v] for k, v in ((\"KEY_ID\", \"id\"), (\"SECRET_KEY\", \"key\")) if keys}\n    env = os.environ | secret | {\"PYTHONTZPATH\": f\"/usr/share/zoneinfo:{code}/cloud/zoneinfo\"}\n    done = subprocess.run([sys.executable, \"cloud/tasks.py\", mode, job], cwd=code, env=env, capture_output=True, text=True, timeout=240)\n    if done.returncode:\n        last = (done.stderr.strip().splitlines() or [\"no output\"])[-1]\n        raise RuntimeError(f\"cloud/tasks.py failed: {mask(last, keys)[:300]}\")\n    return dict(json.loads(done.stdout))\n\n\ndef alert(key: str, text: str, keys: Strs) -> bool:\n    now = dt.datetime.now(dt.UTC)\n    row = {\"alert_id\": f\"{now.date()} {mask(key, keys)[:300]}\", \"time\": now.isoformat(timespec=\"seconds\"), \"text\": mask(text, keys)}\n    try:\n        boto3.resource(\"dynamodb\").Table(\"fund-alerts\").put_item(Item=row, ConditionExpression=\"attribute_not_exists(alert_id)\")\n        return True\n    except Exception as e:\n        if \"Conditional\" not in type(e).__name__:\n            print(type(e))\n        return False\n\n\ndef publish(event: dict[str, Any]) -> None:\n    with contextlib.suppress(Exception):\n        boto3.client(\"lambda\").invoke(FunctionName=os.environ[\"PUBLISHER\"], InvocationType=\"Event\", Payload=json.dumps(event))\n\n\ndef save(files: list[Strs]) -> list[str]:\n    failed = []\n    for f in files:\n        try:\n            boto3.client(\"s3\").put_object(Bucket=os.environ[\"BUCKET\"], Key=f[\"name\"], Body=Path(f[\"path\"]).read_bytes())\n        except Exception:\n            failed.append(f[\"name\"])\n    return failed\n\n\ndef handler(event: dict[str, Any], context: object) -> str | None:\n    work = Path(os.environ.get(\"WORK_FOLDER\", \"/tmp/fund\"))\n    timed = event.get(\"source\") == \"schedule\"\n    job, secret = os.environ[\"JOB\"], os.environ.get(\"SECRET_ID\")\n    keys = json.loads(boto3.client(\"secretsmanager\").get_secret_value(SecretId=secret)[\"SecretString\"]) if secret else {}\n    try:\n        done = run(work, \"schedule\" if timed else \"test\", job, keys)\n    except Exception as e:\n        if alert(f\"{job} failed\", f\"The {job} job failed: {e}\"[:400], keys):\n            publish(event)\n        raise\n    new = [alert(m[\"key\"], m[\"text\"], keys) for v in done.values() if type(v) is list for m in v if \"text\" in m]\n    lost = save(done.get(\"files\", []))\n    if lost:\n        new.append(alert(\"not saved\", f\"{len(lost)} files were not saved, such as {lost[0]}.\", keys))\n    if done.get(\"saved\") or any(new):\n        publish(event)\n    return None if timed else str(done.get(\"summary\", \"\"))\n"
     },
     "LoggingConfig": {
      "LogGroup": {
-      "Ref": "Logs"
+      "Ref": "PublisherLogs"
      }
     },
     "Environment": {
      "Variables": {
-      "SECRET_ID": {
-       "Ref": "Keys"
-      },
-      "CODE_URL": "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live",
-      "BUCKET": {
-       "Ref": "Store"
-      }
+      "JOB": "publish",
+      "CODE_URL": "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live"
      }
     }
    }
@@ -385,12 +686,20 @@
         {
          "Effect": "Allow",
          "Action": "lambda:InvokeFunction",
-         "Resource": {
-          "Fn::GetAtt": [
-           "Checker",
-           "Arn"
-          ]
-         }
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "ExitWatcher",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "Recorder",
+            "Arn"
+           ]
+          }
+         ]
         }
        ]
       }
@@ -398,7 +707,7 @@
     ]
    }
   },
-  "Schedule": {
+  "ExitWatcherSchedule": {
    "Type": "AWS::Scheduler::Schedule",
    "Properties": {
     "ScheduleExpression": "rate(5 minutes)",
@@ -408,7 +717,7 @@
     "Target": {
      "Arn": {
       "Fn::GetAtt": [
-       "Checker",
+       "ExitWatcher",
        "Arn"
       ]
      },
@@ -425,11 +734,49 @@
     }
    }
   },
-  "NoRetry": {
+  "ExitWatcherNoRetry": {
    "Type": "AWS::Lambda::EventInvokeConfig",
    "Properties": {
     "FunctionName": {
-     "Ref": "Checker"
+     "Ref": "ExitWatcher"
+    },
+    "Qualifier": "$LATEST",
+    "MaximumRetryAttempts": 0
+   }
+  },
+  "RecorderSchedule": {
+   "Type": "AWS::Scheduler::Schedule",
+   "Properties": {
+    "ScheduleExpression": "cron(45 9-16 ? * MON-FRI *)",
+    "ScheduleExpressionTimezone": "America/New_York",
+    "FlexibleTimeWindow": {
+     "Mode": "OFF"
+    },
+    "Target": {
+     "Arn": {
+      "Fn::GetAtt": [
+       "Recorder",
+       "Arn"
+      ]
+     },
+     "RoleArn": {
+      "Fn::GetAtt": [
+       "ScheduleRole",
+       "Arn"
+      ]
+     },
+     "Input": "{\"source\": \"schedule\"}",
+     "RetryPolicy": {
+      "MaximumRetryAttempts": 0
+     }
+    }
+   }
+  },
+  "RecorderNoRetry": {
+   "Type": "AWS::Lambda::EventInvokeConfig",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "Recorder"
     },
     "Qualifier": "$LATEST",
     "MaximumRetryAttempts": 0
@@ -983,7 +1330,17 @@
  "Outputs": {
   "FunctionName": {
    "Value": {
-    "Ref": "Checker"
+    "Ref": "ExitWatcher"
+   }
+  },
+  "RecorderName": {
+   "Value": {
+    "Ref": "Recorder"
+   }
+  },
+  "PublisherName": {
+   "Value": {
+    "Ref": "Publisher"
    }
   },
   "WorkersName": {

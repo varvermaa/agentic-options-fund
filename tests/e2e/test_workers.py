@@ -141,7 +141,7 @@ def test_a_worker_has_no_keys_and_no_way_to_trade(world: World) -> None:
     worker, allowed = setup["Workers"]["Properties"], json.dumps(setup["WorkersRole"])
     assert "Keys" not in json.dumps(worker) and worker["Role"] == {"Fn::GetAtt": ["WorkersRole", "Arn"]}
     assert "secretsmanager" not in allowed and "amplify" not in allowed and "s3:PutObject" not in allowed and "bedrock:InvokeModel" in allowed
-    assert "bedrock" not in json.dumps(setup["CheckerRole"])
+    assert not any("bedrock" in json.dumps(setup[f"{name}Role"]) for name in ("ExitWatcher", "Recorder", "Publisher"))
     from quality import gate
     reached = {module for _, module in gate.imports(__import__("ast").parse((ROOT / "agents/workers.py").read_text()))}
     assert not any(module.startswith("trading") for module in reached)

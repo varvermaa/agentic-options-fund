@@ -108,7 +108,7 @@ class Table:
     def put_item(self, Item: dict[str, Any], ConditionExpression: str = "") -> None:
         if os.environ.get("TABLES_DOWN"):
             raise OSError("tables are down")
-        noted("table", action="dynamodb:PutItem", name=self.name)
+        noted("table", action="dynamodb:PutItem", name=self.name, job=os.environ.get("JOB", ""))
         store = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("tables.json")
         tables = json.loads(store.read_text()) if store.exists() else {}
         key = "|".join(Item[k] for k in KEYS[self.name])
@@ -123,7 +123,7 @@ class Table:
         """Two rows a page, so that a reader that forgets to ask for the rest is caught."""
         if os.environ.get("TABLES_DOWN"):
             raise OSError("tables are down")
-        noted("table", action="dynamodb:Scan", name=self.name)
+        noted("table", action="dynamodb:Scan", name=self.name, job=os.environ.get("JOB", ""))
         store = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("tables.json")
         rows = list((json.loads(store.read_text()) if store.exists() else {}).get(self.name, {}).values())
         start = int(options.get("ExclusiveStartKey", {"at": 0})["at"])

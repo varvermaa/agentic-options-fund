@@ -22,7 +22,7 @@ The flow is one way round: **agents -> Alpaca -> AWS -> app -> agents**. Agents 
 
 ## What runs on AWS
 
-One Lambda function starts every 5 minutes, whether or not an agent is awake. It downloads the `live` branch of this repo and runs `cloud/tasks.py`.
+Three Lambda functions run whether or not an agent is awake. ExitWatcher closes trades every 5 minutes, Recorder saves the tables every market hour, and Publisher updates the web page after either. Each downloads the `live` branch of this repo and runs its own job in `cloud/tasks.py`.
 
 | Service | Job |
 |---|---|
