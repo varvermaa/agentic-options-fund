@@ -44,6 +44,12 @@ type SpreadStatus = Literal["open", "closed"]
 type Unit = Literal["percent", "dollars", "count", "ratio"]
 
 
+type Evaluation = Literal["stored_rows", "live_prices", "options_arrived"]
+
+
+type EventKind = Literal["MISSING", "DIFFERENT", "UNREADABLE"]
+
+
 type CallOutcome = Literal["ANSWERED", "REFUSED", "CUT_OFF", "FAILED"]
 
 
@@ -131,6 +137,7 @@ class DataCheckRow(TypedDict):
     long_age: NotRequired[float | None]
     missing: list[str]
     options_listed: NotRequired[int | None]
+    options_missing: NotRequired[int | None]
     options_received: int
     options_incomplete: int
     passed: bool
@@ -530,6 +537,35 @@ class RunningCosts(TypedDict):
     per_trade: NotRequired[float | None]
 
 
+class EventRow(TypedDict):
+    event_id: str
+    date: str
+    time: str
+    table: str
+    row_key: str
+    kind: EventKind
+    differences: Any
+
+
+class ScoreRow(TypedDict):
+    date: str
+    evaluation: Evaluation
+    passed: int
+    of: int
+    oldest_quote: NotRequired[float | None]
+
+
+class EvaluationLine(TypedDict):
+    date: str
+    evaluation: Evaluation
+    passed: int
+    of: int
+    share: float
+    target: float
+    met: bool
+    oldest_quote: NotRequired[float | None]
+
+
 class AiCallRow(TypedDict):
     call_id: str
     time: str
@@ -583,6 +619,7 @@ class WebData(TypedDict):
     ladder: list[LadderStep]
     paper_trades: list[PaperTradeRow]
     running_costs: RunningCosts
+    evaluations: list[EvaluationLine]
     alerts: list[AlertRow]
     realized: float
     unrealized: NotRequired[float | None]

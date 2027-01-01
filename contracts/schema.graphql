@@ -97,6 +97,7 @@ type DataCheckRow {
   long_age: Float
   missing: [String!]!
   options_listed: Int
+  options_missing: Int
   options_received: Int!
   options_incomplete: Int!
   passed: Boolean!
@@ -510,6 +511,38 @@ type RunningCosts {
   per_trade: Float
 }
 
+enum Evaluation { stored_rows live_prices options_arrived }
+enum EventKind { MISSING DIFFERENT UNREADABLE }
+
+type EventRow {
+  event_id: String!
+  date: String!
+  time: String!
+  table: String!
+  row_key: String!
+  kind: EventKind!
+  differences: Json!
+}
+
+type ScoreRow {
+  date: String!
+  evaluation: Evaluation!
+  passed: Int!
+  of: Int!
+  oldest_quote: Float
+}
+
+type EvaluationLine {
+  date: String!
+  evaluation: Evaluation!
+  passed: Int!
+  of: Int!
+  share: Float!
+  target: Float!
+  met: Boolean!
+  oldest_quote: Float
+}
+
 type AiCallRow {
   call_id: String!
   time: String!
@@ -570,6 +603,7 @@ type WebData {
   ladder: [LadderStep!]!
   paper_trades: [PaperTradeRow!]!
   running_costs: RunningCosts!
+  evaluations: [EvaluationLine!]!
   alerts: [AlertRow!]!
   realized: Float!
   unrealized: Float

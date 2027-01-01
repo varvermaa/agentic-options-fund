@@ -709,6 +709,56 @@
    "DeletionPolicy": "Retain",
    "UpdateReplacePolicy": "Retain"
   },
+  "EventsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-events",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "event_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "event_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "ScoresTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-scores",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "date",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "evaluation",
+      "KeyType": "RANGE"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "date",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "evaluation",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
   "Page": {
    "Type": "AWS::Amplify::App",
    "Properties": {

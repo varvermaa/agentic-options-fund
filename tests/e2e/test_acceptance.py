@@ -1585,11 +1585,11 @@ def tables(world: World) -> dict[str, dict[str, Any]]:
     return dict(json.loads(world.book_path.with_name("tables.json").read_text()))
 
 
-WRITTEN_BY_THE_AWS_RUN = {"fund-bills", "fund-alerts", "fund-ai-calls"}
+WRITTEN_BY_THE_AWS_RUN = {"fund-bills", "fund-alerts", "fund-ai-calls", "fund-events", "fund-scores"}
 TABLE_ROWS = {"fund-trades": "TradeRow", "fund-positions": "PositionRow", "fund-exits": "ExitRow", "fund-decisions": "DecisionRow", "fund-backtests": "BacktestRow",
               "fund-experiments": "ExperimentRow", "fund-expenses": "ExpenseRow", "fund-days": "DayRow", "fund-paper-trades": "PaperTradeRow",
               "fund-missed": "MissedRow", "fund-bills": "BillRow", "fund-alerts": "AlertRow", "fund-lessons": "LessonRow",
-              "fund-ai-calls": "AiCallRow"}
+              "fund-ai-calls": "AiCallRow", "fund-events": "EventRow", "fund-scores": "ScoreRow"}
 
 
 @covers("AC89")
@@ -1602,7 +1602,7 @@ def test_the_tables_hold_the_records_once(world: World, tmp_path: Path) -> None:
     world.hold_spread("SPY", close_cost=0.8)
     result = aws_run(world, tmp_path, {"source": "console"}, {"source": "console"})
     saved = tables(world)
-    assert not result["failed"] and set(saved) == set(TABLE_ROWS) - {"fund-ai-calls"}
+    assert not result["failed"] and set(saved) == set(TABLE_ROWS) - {"fund-ai-calls", "fund-events"}
     assert set(saved["fund-trades"]) == {"order-0", "order-1"} and set(saved["fund-expenses"]) == {"order-2"}
     assert saved["fund-expenses"]["order-2"]["amount"] == pytest.approx(10000)
     row, = saved["fund-exits"].values()

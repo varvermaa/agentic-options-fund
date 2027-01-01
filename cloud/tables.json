@@ -677,5 +677,108 @@
     }
    }
   }
+ },
+ "fund-events": {
+  "key": [
+   "event_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "EventRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "event_id",
+    "date",
+    "time",
+    "table",
+    "row_key",
+    "kind",
+    "differences"
+   ],
+   "properties": {
+    "event_id": {
+     "type": "string"
+    },
+    "date": {
+     "type": "string"
+    },
+    "time": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "row_key": {
+     "type": "string"
+    },
+    "kind": {
+     "$ref": "#/$defs/EventKind"
+    },
+    "differences": {}
+   },
+   "$defs": {
+    "EventKind": {
+     "type": "string",
+     "enum": [
+      "MISSING",
+      "DIFFERENT",
+      "UNREADABLE"
+     ]
+    }
+   }
+  }
+ },
+ "fund-scores": {
+  "key": [
+   "date",
+   "evaluation"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "ScoreRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "date",
+    "evaluation",
+    "passed",
+    "of"
+   ],
+   "properties": {
+    "date": {
+     "type": "string"
+    },
+    "evaluation": {
+     "$ref": "#/$defs/Evaluation"
+    },
+    "passed": {
+     "type": "integer"
+    },
+    "of": {
+     "type": "integer"
+    },
+    "oldest_quote": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "$defs": {
+    "Evaluation": {
+     "type": "string",
+     "enum": [
+      "stored_rows",
+      "live_prices",
+      "options_arrived"
+     ]
+    }
+   }
+  }
  }
 }

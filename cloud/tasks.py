@@ -232,36 +232,38 @@ def read_learnings() -> bool:
     return True
 
 
-def write_tables(seconds: float, read: bool) -> list[tuple[str, str]]:
-    """Runs the table writer and page publisher as its own process, so that this one's guard stays as it is: (kind, what went wrong)."""
+def write_tables(seconds: float, read: bool) -> tuple[list[tuple[str, str]], str]:
+    """Runs the table writer and page publisher as its own process, so this one's guard stays: ((kind, what went wrong), the rows read back)."""
     try:
         command = [sys.executable, "reporting/fund_tables.py", "save", *([] if read else ["without-records"])]
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=max(seconds, 1))
         if done.returncode:
-            return [("tables", f"The tables were not written: {(done.stderr.strip().splitlines() or ['no output'])[-1][:300]}")]
+            return [("tables", f"The tables were not written: {(done.stderr.strip().splitlines() or ['no output'])[-1][:300]}")], ""
         told = json.loads(done.stdout.strip().splitlines()[-1])
-        left_out = told["problems"]
+        left_out, back = told["problems"], told["stored"]
+        checked = f"Stored rows checked: {back['same']} of {back['of']} the same."
     except subprocess.TimeoutExpired:
-        return [("tables", "The tables were not written: the run ran out of time")]
+        return [("tables", "The tables were not written: the run ran out of time")], ""
     except Exception as e:
-        return [("tables", f"The tables were not written: {str(e)[:200]}")]
+        return [("tables", f"The tables were not written: {str(e)[:200]}")], ""
     found = [("rows", f"{len(left_out)} rows were left out of the tables: {'; '.join(left_out)[:600]}")] if left_out else []
-    return found + [(kind, told[kind]) for kind in ("history", "bill", "page") if told.get(kind)]
+    found += [("stored", told["differences"])] if told.get("differences") else []
+    return found + [(kind, told[kind]) for kind in ("history", "bill", "evaluations", "page") if told.get(kind)], checked
 
 
-def tables_when_due(cfg: dict[str, Any], now: dt.datetime, used: float, test: bool) -> list[Alert]:
+def tables_when_due(cfg: dict[str, Any], now: dt.datetime, used: float, test: bool) -> tuple[list[Alert], str]:
     """On a test run, and once in each clock hour while the market is open; rows left out are told on a test run and in the day's last hour."""
     marker = Path(os.environ.get("WORK_FOLDER", "/tmp/fund")) / f"tables-{now:%Y-%m-%d-%H}"
     clock = {} if test else alpaca.clock()
     if not test and (used > KEEP_ONLY_WITHIN or marker.exists() or not clock.get("is_open")):
-        return []
+        return [], ""
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.touch()
     last_hour = test or desk.in_window(clock, {**cfg, "trade_window_min": LAST_HOUR_MINUTES}, now)[0]
     read = read_learnings()
     unread = [] if read else [("learnings", "The learnings could not be read: the tables made from them were left as they were")]
-    found = unread + write_tables(min(TABLE_SECONDS, RUN_SECONDS - used), read)
-    return [alert(f"{kind} {now.date()}", problem) for kind, problem in found if kind != "rows" or last_hour]
+    wrong, checked = write_tables(min(TABLE_SECONDS, RUN_SECONDS - used), read)
+    return [alert(f"{kind} {now.date()}", problem) for kind, problem in unread + wrong if kind != "rows" or last_hour], checked
 
 
 def tasks(test: bool) -> dict[str, Any]:
@@ -286,12 +288,15 @@ def tasks(test: bool) -> dict[str, Any]:
             alerts += problems
         except Exception as e:
             alerts.append(alert("keeping failed", f"Could not save today's data: {str(e)[:200]}"))
+    checked = ""
     try:
-        alerts += tables_when_due(cfg, dt.datetime.now(desk.ET), time.monotonic() - started, test)
+        wrong, checked = tables_when_due(cfg, dt.datetime.now(desk.ET), time.monotonic() - started, test)
+        alerts += wrong
     except Exception as e:
         alerts.append(alert("tables failed", f"The tables were not written: {str(e)[:200]}"))
     state, switch = "open" if seen["market_open"] else "closed", "on" if closing else "off"
-    return {"mail": alerts, "files": files, "summary": f"The market is {state}. Closing is {switch}. Spreads open: {seen['spreads']}."}
+    return {"mail": alerts, "files": files,
+            "summary": f"The market is {state}. Closing is {switch}. Spreads open: {seen['spreads']}. {checked}".strip()}
 
 
 if __name__ == "__main__":

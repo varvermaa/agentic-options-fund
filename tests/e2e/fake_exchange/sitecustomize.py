@@ -119,8 +119,9 @@ def answer(book: dict[str, Any], method: str, url: str, body: dict[str, Any]) ->
     if path == "/v2/options/contracts":
         if book.get("contracts_down"):
             raise LookupError(path)
-        listed: dict[str, Any] = {s: {} for t in query["underlying_symbols"].split(",") for s in [*book["tickers"].get(t, {}).get("options", {}), *book.get("unquoted", [])]}
-        return {"option_contracts": [{"symbol": s} for s in in_dates(listed, query)]}
+        listed: dict[str, Any] = {s: {} for t in query["underlying_symbols"].split(",") for s in [*book["tickers"].get(t, {}).get("options", {}), *book.get("unquoted", []),
+                                                                                                     *book.get("lost", [])]}
+        return {"option_contracts": [{"symbol": s, "open_interest": None if s in book.get("unquoted", []) else "12"} for s in in_dates(listed, query)]}
     return book[path.removeprefix("/v2/")]
 
 

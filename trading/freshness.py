@@ -75,18 +75,21 @@ def at_fresh_prices(c: Candidate, short: Leg, long: Leg, cfg: dict[str, Any]) ->
     return cast("Candidate", {**c, **figures}), ""
 
 
-def listed(ticker: str, cfg: dict[str, Any], today: dt.date) -> int | None:
-    """How many options the exchange lists where the screen looked, counted as the screen counts them; None when the list cannot be read."""
+def list_coverage(ticker: str, cfg: dict[str, Any], today: dt.date) -> tuple[int, int] | tuple[None, None]:
+    """(options with open contracts the exchange lists where the screen looked, how many a snapshot lacks); Nones when either cannot be read."""
     try:
-        found = alpaca.contracts(ticker, *alpaca.snapshot_expiries(today, alpaca.desk_fetch_settings(cfg)))
-        return sum(bool((m := data.OCC.match(row["symbol"])) and m.group(1) == ticker) for row in found)
+        span = alpaca.snapshot_expiries(today, alpaca.desk_fetch_settings(cfg))
+        held = [row["symbol"] for row in alpaca.contracts(ticker, *span)
+                if float(row.get("open_interest") or 0) > 0 and (m := data.OCC.match(row["symbol"])) and m.group(1) == ticker]
+        arrived = alpaca.option_snapshots(ticker, *span)
+        return len(held), sum(symbol not in arrived for symbol in held)
     except Exception:
-        return None
+        return None, None
 
 
 def recheck(c: Candidate, cfg: dict[str, Any], screened: Mapping[str, Any], today: dt.date) -> tuple[Candidate | None, list[str]]:
     """(the candidate at fresh prices, []) or (None, why); every check is recorded with what the day's screen of the ticker received."""
-    limit, on_the_list = cfg["max_quote_age_sec"], listed(c["ticker"], cfg, today)
+    limit, (on_the_list, not_arrived) = cfg["max_quote_age_sec"], list_coverage(c["ticker"], cfg, today)
     try:
         legs = fetch([c["short_symbol"], c["long_symbol"]])
         short, long = legs.get(c["short_symbol"], UNQUOTED), legs.get(c["long_symbol"], UNQUOTED)
@@ -96,6 +99,7 @@ def recheck(c: Candidate, cfg: dict[str, Any], screened: Mapping[str, Any], toda
         found = [("quotes not fetched", f"the quotes could not be fetched: {type(problem).__name__}")]
     keep({"date": today.isoformat(), "time": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "ticker": c["ticker"], "short_age": short.age,
           "long_age": long.age, "missing": [what for what, _ in found], "options_listed": on_the_list,
+          "options_missing": not_arrived,
           "options_received": int(screened.get("options_received", 0)),
           "options_incomplete": int(screened.get("options_incomplete", 0)), "passed": not found})
     if found:

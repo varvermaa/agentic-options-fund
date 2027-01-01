@@ -72,8 +72,10 @@ def without_order_ids(value: Any, ids: list[str]) -> Any:
 
 
 def recent_alerts(found: list[Row]) -> list[Row]:
+    """The newest first; those about rows name private ones, so they stay off the page."""
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=ALERT_DAYS)
-    return sorted((a for a in found if dt.datetime.fromisoformat(a["time"]) >= since), key=lambda a: dt.datetime.fromisoformat(a["time"]), reverse=True)
+    public = (a for a in found if str(a.get("alert_id")).split()[1:2] not in (["stored"], ["rows"]))
+    return sorted((a for a in public if dt.datetime.fromisoformat(a["time"]) >= since), key=lambda a: dt.datetime.fromisoformat(a["time"]), reverse=True)
 
 
 def money_at(price: float, legs: list[Row], per_share: float, contracts: int, costs: float) -> float:
@@ -240,6 +242,17 @@ def running_costs(today: dt.date, completed: int, bills: list[Row], calls: list[
             "per_trade": None if total is None or not completed else round(total / completed, 2)}
 
 
+def evaluations(scores: list[Row]) -> list[Row]:
+    """The daily scores, newest day first; a share is rounded down, so that 100 only ever means all."""
+    order = list(firm.EVALUATION_TARGETS)
+    lines = []
+    for row in sorted(sorted(scores, key=lambda r: order.index(r["evaluation"])), key=lambda r: r["date"], reverse=True):
+        if row["of"]:
+            target = firm.EVALUATION_TARGETS[row["evaluation"]]
+            lines.append({**row, "share": row["passed"] * 1000 // row["of"] / 10, "target": target, "met": row["passed"] * 100 >= target * row["of"]})
+    return lines
+
+
 def unrealized_total(shown: list[Row]) -> float | None:
     open_now = [s["profit_now"] for s in shown if s["status"] == "open"]
     return None if None in open_now else round(sum(open_now), 2)
@@ -273,6 +286,7 @@ def web_data(tables: dict[str, list[Row]]) -> Row:
             "spreads": shown, "paper_rule": paper_rule(), "scorecard": scorecard(finished, market, cfg), "strategies": strategy_results(finished),
             "missed": missed_losses(tables.get("fund-missed", [])), "limits": limit_lines(cfg, weekly), "ladder": ladder(cfg), "paper_trades": paper,
             "alerts": without_order_ids(recent_alerts(tables.get("fund-alerts", [])), order_ids(tables)),
+            "evaluations": evaluations(tables.get("fund-scores", [])),
             "running_costs": running_costs(today, len(finished), tables.get("fund-bills", []), tables.get("fund-ai-calls", [])),
             "realized": round(sum(t["result"] for t in finished), 2), "unrealized": unrealized_total(shown)}
 

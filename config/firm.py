@@ -15,6 +15,7 @@ WEEKLY_COST_STEP: Final = 2_000
 COST_FUND: Final = "SGOV"
 REAL_COSTS_SINCE: Final = dt.date(2026, 12, 20)
 CLAUDE_MONTHLY_USD: Final = 20
+EVALUATION_TARGETS: Final[Mapping[str, int]] = {"stored_rows": 100, "live_prices": 95, "options_arrived": 99}
 
 LIMITS_ONLY_THE_CLIENT_CHANGES: Final[Mapping[str, Any]] = {
     "risk_per_trade_frac": 0.1,

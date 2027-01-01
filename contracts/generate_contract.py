@@ -14,7 +14,7 @@ TABLES = {"fund-trades": (("order_id",), "TradeRow"), "fund-positions": (("date"
           "fund-days": (("date",), "DayRow"), "fund-paper-trades": (("trade_id",), "PaperTradeRow"),
           "fund-missed": (("trade",), "MissedRow"), "fund-bills": (("read_on",), "BillRow"),
           "fund-alerts": (("alert_id",), "AlertRow"), "fund-lessons": (("agent", "lesson_id"), "LessonRow"),
-          "fund-ai-calls": (("call_id",), "AiCallRow")}
+          "fund-ai-calls": (("call_id",), "AiCallRow"), "fund-events": (("event_id",), "EventRow"), "fund-scores": (("date", "evaluation"), "ScoreRow")}
 JSON_SCALARS: dict[str, dict[str, str]] = {"String": {"type": "string"}, "Float": {"type": "number"}, "Int": {"type": "integer"}, "Boolean": {"type": "boolean"},
                                            "Json": {}}
 SCALARS = {"String": "str", "Float": "float", "Int": "int", "Boolean": "bool", "Json": "Any"}

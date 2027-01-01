@@ -4,6 +4,7 @@
 python3 fund.py tables preview   prints {table: rows}
 python3 fund.py tables save      writes the rows to DynamoDB, publishes the page and prints what went wrong by kind
 """
+import contextlib
 import datetime as dt
 import http.client
 import json
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from config.firm import COST_FUND, costs_paid
 from contracts import contract
-from contracts.contract import Quote
+from contracts.contract import EventKind, Quote
 from contracts.validate import contract_problems
 from reporting import results
 from storage.files import rows
@@ -31,6 +32,7 @@ BILL_EVERY_DAYS = 7
 FROM_RECORDS = ("fund-decisions", "fund-backtests", "fund-experiments", "fund-paper-trades", "fund-missed", "fund-lessons")
 KEPT_WHEN_UNKNOWN = ("market", "decision", "cash", "t_bills")
 TABLES = json.loads((ROOT / "cloud/tables.json").read_text())
+FIGURES_ONLY = ("fund-ai-calls", "fund-scores")
 type Row = dict[str, Any]
 
 
@@ -287,25 +289,25 @@ def database() -> Any:
     return boto3.resource("dynamodb", region_name=os.environ.get("AWS_REGION"))
 
 
-def stored(store: Any, name: str) -> list[Row]:
+def stored(store: Any, name: str, **asked: Any) -> list[Row]:
     table, found = store.Table(name), []
-    options: Row = {}
+    options: Row = dict(asked)
     while True:
         page = table.scan(**options)
         found += [plain(item) for item in page["Items"]]
         if not page.get("LastEvaluatedKey"):
             return found
-        options = {"ExclusiveStartKey": page["LastEvaluatedKey"]}
+        options = {**asked, "ExclusiveStartKey": page["LastEvaluatedKey"]}
 
 
 def read_tables() -> dict[str, list[Row]]:
-    """Every table's rows; the models' calls are only a figure on the page, so a table that cannot be read counts as empty."""
+    """The rows of every table the page shows; one that holds only a figure counts as empty when it cannot be read."""
     store = database()
-    found = {name: stored(store, name) for name in TABLES if name != "fund-ai-calls"}
-    try:
-        return found | {"fund-ai-calls": stored(store, "fund-ai-calls")}
-    except Exception:
-        return found
+    found = {name: stored(store, name) for name in TABLES if name not in (*FIGURES_ONLY, "fund-events")}
+    for name in FIGURES_ONLY:
+        with contextlib.suppress(Exception):
+            found[name] = stored(store, name)
+    return found
 
 
 def merged_day(new: Row, old: Row) -> Row:
@@ -319,6 +321,67 @@ def put(store: Any, name: str, found: list[Row]) -> None:
     table = store.Table(name)
     for row in found:
         table.put_item(Item=json.loads(json.dumps(row), parse_float=Decimal))
+
+
+class Fault(NamedTuple):
+    table: str
+    key: str
+    kind: EventKind
+    differences: Row
+
+    def words(self) -> str:
+        return f"{self.table} could not be read back" if self.kind == "UNREADABLE" else f"{self.table} {self.key} is {self.kind.lower()}"
+
+
+def read_back(store: Any, name: str, written: list[Row]) -> tuple[int, int, list[Fault]]:
+    """(rows the same, rows written, faults) from a consistent read of one table just written; it never raises and never writes."""
+    rows_by_key: dict[str, Row] = {}
+    try:
+        keys = TABLES[name]["key"]
+        rows_by_key = {" ".join(str(row[k]) for k in keys): plain(json.loads(json.dumps(row), parse_float=Decimal)) for row in written}
+        if not rows_by_key:
+            return 0, 0, []
+        found = {" ".join(str(row.get(k)) for k in keys): row for row in stored(store, name, ConsistentRead=True)}
+        faults = []
+        for key, row in rows_by_key.items():
+            if key not in found:
+                faults.append(Fault(name, key, "MISSING", {}))
+            elif found[key] != row:
+                fields = {k: {"written": row.get(k), "stored": found[key].get(k)} for k in {*row, *found[key]} if row.get(k) != found[key].get(k)}
+                faults.append(Fault(name, key, "DIFFERENT", fields))
+        return len(rows_by_key) - len(faults), len(rows_by_key), faults
+    except Exception:
+        return 0, len(rows_by_key), [Fault(name, "all rows", "UNREADABLE", {})]
+
+
+def check_scores(checks: list[Row]) -> list[Row]:
+    """Each day's scores of the checks made just before new trades."""
+    out: list[Row] = []
+    for date in sorted({str(row["date"]) for row in checks if row.get("date")}):
+        found = [row for row in checks if row.get("date") == date]
+        passed = [row for row in found if row.get("passed")]
+        ages = [row[leg] for row in passed for leg in ("short_age", "long_age") if row.get(leg) is not None]
+        prices = {"date": date, "evaluation": "live_prices", "passed": len(passed), "of": len(found)}
+        out.append(prices | ({"oldest_quote": max(ages)} if ages else {}))
+        counted = [row for row in found if row.get("options_listed") and row.get("options_missing") is not None]
+        if counted:
+            listed = sum(row["options_listed"] for row in counted)
+            out.append({"date": date, "evaluation": "options_arrived", "passed": listed - sum(row["options_missing"] for row in counted), "of": listed})
+    return out
+
+
+def keep_evaluations(store: Any, today: dt.date, faults: list[Fault], scores: list[Row]) -> str | None:
+    """Saves one event for each fault and the scores, each over the same day's earlier one: why not, or None."""
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+    events = [{"event_id": f"{today} {f.table} {f.key}", "date": str(today), "time": now, "table": f.table, "row_key": f.key, "kind": f.kind,
+               "differences": f.differences} for f in faults]
+    problem = None
+    for name, found in (("fund-events", events), ("fund-scores", scores)):
+        try:
+            put(store, name, found)
+        except Exception as failure:
+            problem = f"The evaluations were not saved: {name} {type(failure).__name__}"
+    return problem
 
 
 def moved_lessons(store: Any, found: list[Row]) -> list[Row]:
@@ -342,23 +405,40 @@ def aws_bill(today: dt.date) -> Row:
         wanted["NextPageToken"] = reply["NextPageToken"]
 
 
-def save(tables: dict[str, list[Row]]) -> str | None:
-    """Writes the rows, then the bill when a new reading is due: why the bill was not read, or None."""
+class Saved(NamedTuple):
+    bill: str | None
+    same: int
+    written: int
+    differences: list[str]
+    evaluations: str | None
+
+
+def save(tables: dict[str, list[Row]], checks: list[Row]) -> Saved:
+    """Writes the rows, then the bill when a new reading is due, reads each written table back and saves the day's scores."""
     store = database()
     saved = {row["date"]: row for row in stored(store, "fund-days")}
+    back: list[tuple[int, int, list[Fault]]] = []
+
+    def write(name: str, found: list[Row]) -> None:
+        put(store, name, found)
+        back.append(read_back(store, name, found))
+
     for name, found in tables.items():
         if name == "fund-lessons":
             found = [*found, *moved_lessons(store, found)]
-        put(store, name, [merged_day(row, saved.get(row["date"], {})) for row in found] if name == "fund-days" else found)
+        write(name, [merged_day(row, saved.get(row["date"], {})) for row in found] if name == "fund-days" else found)
     today = dt.datetime.now(alpaca.ET).date()
     newest = max((row["read_on"] for row in stored(store, "fund-bills")), default=None)
-    if newest and (today - dt.date.fromisoformat(newest)).days < BILL_EVERY_DAYS:
-        return None
-    try:
-        put(store, "fund-bills", [aws_bill(today)])
-    except Exception as problem:
-        return f"Could not read the AWS bill: {type(problem).__name__}"
-    return None
+    bill = None
+    if not newest or (today - dt.date.fromisoformat(newest)).days >= BILL_EVERY_DAYS:
+        try:
+            write("fund-bills", [aws_bill(today)])
+        except Exception as problem:
+            bill = f"Could not read the AWS bill: {type(problem).__name__}"
+    same, written = sum(same for same, _, _ in back), sum(n for _, n, _ in back)
+    faults = [fault for _, _, found in back for fault in found]
+    scores = [{"date": str(today), "evaluation": "stored_rows", "passed": same, "of": written}, *check_scores(checks)]
+    return Saved(bill, same, written, [fault.words() for fault in faults], keep_evaluations(store, today, faults, scores))
 
 
 if __name__ == "__main__":
@@ -371,10 +451,12 @@ if __name__ == "__main__":
                 tables, left_out, history = gather()
                 if only == ["without-records"]:
                     tables = {name: found for name, found in tables.items() if name not in FROM_RECORDS}
-                bill = save(tables)
+                done = save(tables, [] if only == ["without-records"] else record_rows("data_checks"))
             except Exception as problem:
                 sys.exit(" ".join(f"{type(problem).__name__}: {problem}".split())[:300])
             from reporting import publish_page
-            print(json.dumps({"problems": left_out, "history": history, "bill": bill, "page": publish_page.publish()}))
+            differences = f"Rows read back from the tables differ: {'; '.join(done.differences)}"[:300] if done.differences else None
+            print(json.dumps({"problems": left_out, "history": history, "bill": done.bill, "stored": {"same": done.same, "of": done.written},
+                              "differences": differences, "evaluations": done.evaluations, "page": publish_page.publish()}))
         case _:
             sys.exit(__doc__)

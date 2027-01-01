@@ -14,8 +14,6 @@
 :root{--bg:#fff;--side:#f7f7f7;--card:#fff;--ink:#111;--soft:#666;--line:#e8e8e8;--accent:#111;--other:#3f7fd6;--up:#0b7d45;--down:#c02f2f}
 @media (prefers-color-scheme:dark){:root{--bg:#141414;--side:#1b1b1b;--card:#141414;--ink:#f2f2f2;--soft:#a5a5a5;--line:#2e2e2e;--accent:#f2f2f2;--other:#78aef5;--up:#4cc98a;--down:#ff8a80}}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:24px}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 h1,h2,h3,p,dl,dd{margin:0}
 a{color:inherit;text-underline-offset:3px}
@@ -27,13 +25,13 @@ aside{background:var(--side);border-right:1px solid var(--line);padding:30px 22p
 .mode{margin:4px 0 26px;font-size:13px;color:var(--soft)}
 nav{display:grid;gap:2px}
 nav a{text-decoration:none;padding:7px 0;color:var(--soft)}
-nav a:hover{color:var(--ink)}
-nav .out{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:600}
+nav .out{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}nav .plain{margin-top:0;padding-top:7px;border-top:0}
 main{padding:44px 56px 72px;max-width:1120px;width:100%;min-width:0}
 .label,th,dt{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--soft)}
 .big{font-size:56px;font-weight:600;letter-spacing:-.03em;line-height:1.1;margin:6px 0}
 .soft{color:var(--soft)}.up{color:var(--up)}.down{color:var(--down)}
-section{margin-top:56px}
+#holds,#news{margin-top:56px}
 h2{font-size:22px;font-weight:600;letter-spacing:-.01em;padding-bottom:12px;border-bottom:1px solid var(--ink)}
 h3{font-size:15px;font-weight:600}
 .note{max-width:70ch;color:var(--soft);margin-top:14px}
@@ -75,9 +73,11 @@ footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:v
 footer a{margin-right:22px}
 [hidden]{display:none}
 @media (max-width:860px){
-.shell{display:block}html{scroll-padding-top:64px;-webkit-text-size-adjust:100%}aside,.stick{display:contents}.brand,.mode{background:var(--side);padding:0 max(20px,env(safe-area-inset-left))}.brand{padding-top:max(18px,env(safe-area-inset-top))}.mode{margin:0;padding-top:2px}
-nav{display:flex;gap:22px;overflow-x:auto;position:sticky;top:0;z-index:2;background:var(--side);border-bottom:1px solid var(--line);padding:0 max(20px,env(safe-area-inset-left));scrollbar-width:none}nav a,nav .out{white-space:nowrap;padding:12px 0;margin:0;border:0;min-height:46px}
-main{padding:28px max(20px,env(safe-area-inset-right)) 64px max(20px,env(safe-area-inset-left))}.more>summary{padding:12px 0}select,input{font-size:16px;min-height:46px}footer a{display:inline-block;padding:12px 0}.big{font-size:42px}section{margin-top:44px}
+.shell{display:block}html{-webkit-text-size-adjust:100%}aside,.stick{display:contents}.brand,.mode{background:var(--side);padding:0 max(20px,env(safe-area-inset-left))}.brand{padding-top:max(18px,env(safe-area-inset-top))}.mode{margin:0;padding-top:2px}
+nav{grid-template-columns:repeat(4,1fr);gap:6px;position:sticky;top:0;z-index:2;background:var(--side);border-bottom:1px solid var(--line);padding:12px max(14px,env(safe-area-inset-left))}
+nav a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px;font-size:14px;line-height:1.2;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+nav a[aria-current]{background:var(--ink);color:var(--bg);border-color:var(--ink)}nav .out{display:none}
+main{padding:28px max(20px,env(safe-area-inset-right)) 64px max(20px,env(safe-area-inset-left))}.more>summary{padding:12px 0}select,input{font-size:16px;min-height:46px}footer a{display:inline-block;padding:12px 0}.big{font-size:42px}#holds,#news{margin-top:40px}
 .trades .line,.trades summary{grid-template-columns:minmax(0,1fr) auto 20px;gap:12px}.trades .wide{display:none}.trades .line.head{display:none}
 }
 @media (max-width:380px){th,td{padding-right:8px;font-size:14px}th{font-size:11px;letter-spacing:0}}
@@ -89,23 +89,24 @@ main{padding:28px max(20px,env(safe-area-inset-right)) 64px max(20px,env(safe-ar
   <h1 class="brand">Agentic Options Fund</h1>
   <p class="mode">Paper money, no real trades</p>
   <nav aria-label="Sections">
-    <a href="#overview">Overview</a><a href="#trades">Trades</a><a href="#scorecard">Scorecard</a><a href="#costs">Running costs</a><a href="#limits">Limits</a><a href="#log">Daily log</a><a href="#tool">Payoff tool</a>
-    <a class="out" href="https://github.com/varvermaa/agentic-options-fund/blob/main/docs/how-it-works.png">How it is built</a><a href="https://github.com/varvermaa/agentic-options-fund">Code on GitHub</a>
+    <a href="#overview">Overview</a><a href="#trades">Trades</a><a href="#scorecard">Scorecard</a><a href="#checks">Checks</a><a href="#costs">Costs</a><a href="#limits">Limits</a><a href="#log">Daily log</a><a href="#tool">Payoff</a>
+    <a class="out" href="https://github.com/varvermaa/agentic-options-fund/blob/main/docs/how-it-works.png">How it is built</a><a class="out plain" href="https://github.com/varvermaa/agentic-options-fund">Code on GitHub</a>
   </nav>
 </div></aside>
 <main>
   <p id="message" role="status">Loading the fund data…</p>
   <div id="fund" hidden>
-    <div id="overview"><div id="head"></div><div id="history"></div></div>
-    <section id="trades"><h2>Trades</h2><div id="tradelist"></div></section>
-    <section id="holds"><h2>What the fund holds</h2><div id="holdings"></div></section>
-    <section id="scorecard"><h2>Scorecard</h2><div id="scores"></div></section>
-    <section id="costs"><h2>What it really costs to run</h2><div id="spent"></div></section>
-    <section id="limits"><h2>Limits</h2><div id="rules"></div></section>
-    <section id="news"><h2>Messages from AWS</h2><div id="alerts"></div></section>
-    <section id="log"><h2>Daily log</h2><div id="days"></div></section>
+    <div id="overview" data-page="overview"><div id="head"></div><div id="history"></div></div>
+    <section id="holds" data-page="overview"><h2>What the fund holds</h2><div id="holdings"></div></section>
+    <section id="trades" data-page="trades"><h2>Trades</h2><div id="tradelist"></div></section>
+    <section id="scorecard" data-page="scorecard"><h2>Scorecard</h2><div id="scores"></div></section>
+    <section id="checks" data-page="checks"><h2>Daily checks</h2><div id="evaluations"></div></section>
+    <section id="costs" data-page="costs"><h2>What it really costs to run</h2><div id="spent"></div></section>
+    <section id="limits" data-page="limits"><h2>Limits</h2><div id="rules"></div></section>
+    <section id="log" data-page="log"><h2>Daily log</h2><div id="days"></div></section>
+    <section id="news" data-page="log"><h2>Messages from AWS</h2><div id="alerts"></div></section>
   </div>
-  <section id="tool"><h2>Payoff tool</h2>
+  <section id="tool" data-page="tool"><h2>Payoff tool</h2>
     <p class="note">An example, not a real trade. Change the numbers to see what an option spread pays at expiry.</p>
     <form id="try" onsubmit="return false">
       <div><label for="right">Type</label><select id="right"><option value="P">Put spread</option><option value="C">Call spread</option></select></div>
@@ -321,6 +322,19 @@ function scores(d) {
   return out;
 }
 
+const CHECKS = {stored_rows: ['Saved data matches', 'Rows read back from the database and compared'], live_prices: ['Prices were fresh', 'Checked just before each new trade'],
+  options_arrived: ['Option list was complete', 'Options people hold, against the exchange\u2019s list']};
+function evaluations(d) {
+  const lines = d.evaluations || [];
+  if (!lines.length) return [el('p', 'No check has been published yet.', 'note')];
+  const byDay = [...new Set(lines.map(l => l.date))].map(date => [date, lines.filter(l => l.date === date)]);
+  const row = l => ({cells: [[CHECKS[l.evaluation][0], '', `${CHECKS[l.evaluation][1]}${l.oldest_quote == null ? '' : `; oldest price used ${Math.round(l.oldest_quote)} seconds`}. Target: ${l.target}%`],
+    `${l.passed.toLocaleString()} of ${l.of.toLocaleString()}`, [`${l.share.toFixed(1)}%`, l.met ? 'up' : 'down']]});
+  const show = ([date, found]) => [table([day(date), '#Passed', '#Score'], found.map(row)), ...(found.some(l => l.evaluation === 'live_prices') ? [] : [el('p', 'No new trade to check that day.', 'note')])];
+  const [newest, ...older] = byDay;
+  return [...show(newest), ...older.slice(0, 30).map(entry => more(day(entry[0]), el('div', null, null, ...show(entry))))];
+}
+
 function costs(d) {
   const c = d.running_costs, pretend = el('p', `These are real bills. Separately, the fund pays itself a pretend running cost out of its paper money: ${money(d.cost_paid)} so far. The next weekly payment is ${money(d.weekly_cost)}.`, 'note');
   if (!c) return [pretend];
@@ -342,6 +356,7 @@ function render(d) {
   $('tradelist').replaceChildren(...trades(d));
   $('holdings').replaceChildren(table(['Holding', '#Value', '#Share'], [...d.holdings.map(h => ({cells: [[h.name, '', h.what], money(h.value), `${(h.value / d.value * 100).toFixed(1)}%`]})), {total: true, cells: ['Total', money(d.value), '100%']}]));
   $('scores').replaceChildren(...scores(d));
+  $('evaluations').replaceChildren(...evaluations(d));
   $('spent').replaceChildren(...costs(d));
   const ladder = d.ladder?.length ? [more('How trade size grows with results', table(['Closed trades of one kind', '#Most risked per trade'], d.ladder.map(s => ({cells: [s.closed_trades || 'At the start', figure(s.risk, 'percent')]}))))] : [];
   $('rules').replaceChildren(...(d.limits ? [table(['Limit', '#Setting'], d.limits.map(l => ({cells: [l.name, figure(l.value, l.unit)]}))), ...ladder] : [el('p', 'The limits are not published yet.', 'note')]));
@@ -382,6 +397,20 @@ function example(e) {
     facts([['Max profit', signed(best), tone(best)], ['Max loss', money(worst), tone(worst)], ['Break-even', even == null ? 'none' : money(even)]]),
     chart);
 }
+const tabs = [...document.querySelectorAll('nav a[href^="#"]')];
+function openPage() {
+  const wanted = $(location.hash.slice(1))?.closest('[data-page]')?.dataset.page || 'overview';
+  for (const part of document.querySelectorAll('[data-page]')) part.hidden = part.dataset.page !== wanted;
+  for (const tab of tabs) tab.hash === `#${wanted}` ? tab.setAttribute('aria-current', 'page') : tab.removeAttribute('aria-current');
+  scrollTo(0, 0);
+}
+for (const tab of tabs) tab.addEventListener('click', e => {
+  e.preventDefault();
+  if (tab.hash !== location.hash) history.pushState(null, '', tab.hash);
+  openPage();
+});
+addEventListener('popstate', openPage);
+openPage();
 $('try').addEventListener('input', example);
 example();
 

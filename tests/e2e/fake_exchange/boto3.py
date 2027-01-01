@@ -9,7 +9,8 @@ KEYS = {"fund-trades": ("order_id",), "fund-positions": ("date", "symbol"), "fun
         "fund-backtests": ("experiment_id", "run"), "fund-experiments": ("experiment_id",), "fund-expenses": ("order_id",),
         "fund-days": ("date",), "fund-paper-trades": ("trade_id",),
         "fund-missed": ("trade",), "fund-bills": ("read_on",),
-        "fund-alerts": ("alert_id",), "fund-lessons": ("agent", "lesson_id"), "fund-ai-calls": ("call_id",)}
+        "fund-alerts": ("alert_id",), "fund-lessons": ("agent", "lesson_id"), "fund-ai-calls": ("call_id",),
+        "fund-events": ("event_id",), "fund-scores": ("date", "evaluation")}
 
 
 def plain(value: Any) -> Any:
@@ -113,7 +114,8 @@ class Table:
         assert ConditionExpression in ("", f"attribute_not_exists({KEYS[self.name][0]})")
         if ConditionExpression and key in tables.get(self.name, {}):
             raise ConditionalCheckFailedException(key)
-        tables.setdefault(self.name, {})[key] = plain(Item)
+        if os.environ.get("ROW_LOST") != f"{self.name} {key}":
+            tables.setdefault(self.name, {})[key] = plain(Item) | ({"note": "garbled"} if os.environ.get("ROW_GARBLED") == f"{self.name} {key}" else {})
         store.write_text(json.dumps(tables))
 
     def scan(self, **options: Any) -> dict[str, Any]:
