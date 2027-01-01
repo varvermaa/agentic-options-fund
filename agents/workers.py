@@ -94,9 +94,11 @@ def described(task: Task, kind: Any) -> str:
 def knowledge(seat: str) -> str | None:
     try:
         pack = json.loads((HANDOVER / f"{seat}.json").read_text())
-        if not pack["knowledge"]:
+        facts = [entry["fact"] for entry in pack["knowledge"]]
+        if not facts:
             return None
-        parts = [f"What you need to know:\n{json.dumps(pack['knowledge'], ensure_ascii=False)}"]
+        lists = (("What you need to know", facts), ("Never", pack.get("never")), ("Ask the manager when", pack.get("ask_manager_when")))
+        parts = [f"{heading}:\n{json.dumps(items, ensure_ascii=False)}" for heading, items in lists if items]
         if pack.get("tested"):
             parts.append(f"What was already tested:\n{json.dumps(pack['tested'], ensure_ascii=False)}")
         return "\n".join(parts)
@@ -183,9 +185,9 @@ class Desk:
         return answer, why
 
     def ask(self, name: str, system: str, data: str) -> tuple[dict[str, Any] | None, str]:
-        """The first model's answer, else the second's: (answer, model id), or (None, why)."""
+        """The first model's answer, else that of the second if there is one: (answer, model id), or (None, why)."""
         why = ""
-        for model in (self.tasks[name]["model"], self.tasks[name]["fallback"]):
+        for model in filter(None, (self.tasks[name]["model"], self.tasks[name]["fallback"])):
             answer, why = self.call(name, model, system, data)
             if answer is not None:
                 return answer, model

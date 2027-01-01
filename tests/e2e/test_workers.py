@@ -71,6 +71,12 @@ def test_nothing_is_guessed_when_both_fail(world: World) -> None:
 
 
 @covers("AC115")
+def test_a_task_without_a_second_model_goes_to_the_manager(world: World) -> None:
+    answer, = work(world, {FIRST: ["DOWN"]}, config=settings(dates={**TASK, "fallback": None}))
+    assert answer["by"] == "manager" and len(aws_calls(world, "model")) == 1
+
+
+@covers("AC115")
 def test_one_bad_job_does_not_stop_the_others(world: World) -> None:
     answers = work(world, {FIRST: [GOOD]}, {"task": "no-such-task", "input": PAGE}, {"task": "dates", "input": PAGE})
     assert [a["by"] for a in answers] == ["manager", FIRST]
@@ -148,9 +154,12 @@ def test_learning_goes_with_the_job_or_the_manager_answers(world: World) -> None
     assert answer["by"] == "manager" and not aws_calls(world, "model")
     pack = world.folder / "records/handover/event-analyst.json"
     pack.parent.mkdir(parents=True, exist_ok=True)
-    pack.write_text(json.dumps({"knowledge": [{"fact": "Acme reports after the close.", "source": "L99"}]}))
+    pack.write_text(json.dumps({"knowledge": [{"fact": "Acme reports after the close.", "source": "L99"}],
+                                "never": ["State a date the page does not show"], "ask_manager_when": ["Two sources disagree"]}))
     answer, = work(world, {FIRST: [GOOD]}, config=config)
-    assert answer["by"] == FIRST and "Acme reports after the close." in aws_calls(world, "model")[-1]["system"]
+    sent = aws_calls(world, "model")[-1]["system"]
+    assert answer["by"] == FIRST and all(t in sent for t in ("Acme reports after the close.", "State a date the page does not show", "Two sources disagree"))
+    assert "L99" not in sent
 
 
 @covers("AC121")
@@ -179,7 +188,7 @@ def test_every_real_task_is_complete() -> None:
     real = json.loads((ROOT / "config/workers.json").read_text())
     assert real["monthly_cap_usd"] == 25 and real["tasks"]
     for name, task in real["tasks"].items():
-        assert set(task) == set(TASK) and {task["model"], task["fallback"]} <= set(real["prices"]) and task["model"] != task["fallback"], name
+        assert set(task) == set(TASK) and {task["model"], task["fallback"] or task["model"]} <= set(real["prices"]) and task["model"] != task["fallback"], name
         assert task["verdict"] in task["fields"] and task["asks"] in (1, 3) and len(task["instruction"].split()) <= 180, name
 
 

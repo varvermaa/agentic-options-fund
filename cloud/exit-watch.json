@@ -322,13 +322,13 @@
          "Action": "bedrock:InvokeModel",
          "Resource": [
           {
+           "Fn::Sub": "arn:aws:bedrock:${AWS::Region}::foundation-model/deepseek.v3.2"
+          },
+          {
            "Fn::Sub": "arn:aws:bedrock:${AWS::Region}::foundation-model/openai.gpt-oss-120b-1:0"
           },
           {
-           "Fn::Sub": "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0"
-          },
-          {
-           "Fn::Sub": "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.amazon.nova-lite-v1:0"
+           "Fn::Sub": "arn:aws:bedrock:${AWS::Region}::foundation-model/qwen.qwen3-235b-a22b-2507-v1:0"
           }
          ]
         }
@@ -382,6 +382,358 @@
     "Qualifier": "$LATEST",
     "MaximumRetryAttempts": 0
    }
+  },
+  "TradesTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-trades",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "order_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "order_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "PositionsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-positions",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "date",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "symbol",
+      "KeyType": "RANGE"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "date",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "symbol",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "ExitsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-exits",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "order_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "order_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "DecisionsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-decisions",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "date",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "ticker",
+      "KeyType": "RANGE"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "date",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "ticker",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "BacktestsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-backtests",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "experiment_id",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "run",
+      "KeyType": "RANGE"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "experiment_id",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "run",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "ExperimentsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-experiments",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "experiment_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "experiment_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "ExpensesTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-expenses",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "order_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "order_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "DaysTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-days",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "date",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "date",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "PaperTradesTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-paper-trades",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "trade_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "trade_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "MissedTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-missed",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "trade",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "trade",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "BillsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-bills",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "read_on",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "read_on",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "AlertsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-alerts",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "alert_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "alert_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "LessonsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-lessons",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "agent",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "lesson_id",
+      "KeyType": "RANGE"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "agent",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "lesson_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "AiCallsTable": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "TableName": "fund-ai-calls",
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "call_id",
+      "KeyType": "HASH"
+     }
+    ],
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "call_id",
+      "AttributeType": "S"
+     }
+    ]
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "Page": {
+   "Type": "AWS::Amplify::App",
+   "Properties": {
+    "Name": "paper-options-fund",
+    "Description": "Paper options fund results",
+    "Platform": "WEB"
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
+  },
+  "PageBranch": {
+   "Type": "AWS::Amplify::Branch",
+   "Properties": {
+    "AppId": {
+     "Fn::GetAtt": [
+      "Page",
+      "AppId"
+     ]
+    },
+    "BranchName": "main",
+    "Stage": "PRODUCTION",
+    "EnableAutoBuild": false
+   },
+   "DeletionPolicy": "Retain",
+   "UpdateReplacePolicy": "Retain"
   }
  },
  "Outputs": {

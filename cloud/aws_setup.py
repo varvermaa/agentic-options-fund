@@ -3,6 +3,7 @@
 
 python3 fund.py setup         writes cloud/exit-watch.json from the two handlers in cloud/
 python3 fund.py setup check   fails when that file is out of date
+python3 fund.py setup without-existing   prints that file without the tables and the page, for the update before their import
 """
 import json
 import sys
@@ -12,6 +13,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 HANDLER, TEMPLATE, SETTINGS = ROOT / "cloud/handler.py", ROOT / "cloud/exit-watch.json", ROOT / "cloud/settings.json"
 WORKERS_HANDLER, WORKERS = ROOT / "cloud/workers_handler.py", ROOT / "config/workers.json"
+TABLES = ROOT / "cloud/tables.json"
 CODE_URL = "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live"
 CONSOLE_CODE_LIMIT = 4096
 ABOUT = ("Watches an Alpaca paper account for spreads that are due to close and raises an alert on its web page. "
@@ -62,7 +64,7 @@ def model_arns() -> list[dict[str, str]]:
     """The models the tasks name; a us. inference profile also needs its foundation model in whichever region it picks."""
     tasks = json.loads(WORKERS.read_text())["tasks"].values()
     arns = []
-    for model in sorted({task[kind] for task in tasks for kind in ("model", "fallback")}):
+    for model in sorted({task[kind] for task in tasks for kind in ("model", "fallback") if task[kind]}):
         if model.startswith("us."):
             arns += [f"arn:aws:bedrock:*::foundation-model/{model.removeprefix('us.')}",
                      f"arn:aws:bedrock:${{AWS::Region}}:${{AWS::AccountId}}:inference-profile/{model}"]
@@ -89,7 +91,25 @@ def log_group() -> dict[str, Any]:
     return resource("AWS::Logs::LogGroup", RetentionInDays=14) | {"DeletionPolicy": "Delete", "UpdateReplacePolicy": "Delete"}
 
 
-def template() -> dict[str, Any]:
+def kept(kind: str, **properties: object) -> dict[str, Any]:
+    return resource(kind, **properties) | {"DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain"}
+
+
+def existing() -> dict[str, dict[str, Any]]:
+    """The tables and the page that were made by hand, described as they are so that the stack can import them."""
+    found = {}
+    for name, table in json.loads(TABLES.read_text()).items():
+        keys = table["key"]
+        found["".join(word.title() for word in name.removeprefix("fund-").split("-")) + "Table"] = kept(
+            "AWS::DynamoDB::Table", TableName=name, BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": key, "KeyType": kind} for key, kind in zip(keys, ("HASH", "RANGE"), strict=False)],
+            AttributeDefinitions=[{"AttributeName": key, "AttributeType": "S"} for key in keys])
+    found["Page"] = kept("AWS::Amplify::App", Name="paper-options-fund", Description="Paper options fund results", Platform="WEB")
+    found["PageBranch"] = kept("AWS::Amplify::Branch", AppId={"Fn::GetAtt": ["Page", "AppId"]}, BranchName="main", Stage="PRODUCTION", EnableAutoBuild=False)
+    return found
+
+
+def template(with_existing: bool = True) -> dict[str, Any]:
     checker = resource("AWS::Lambda::Function", Description=ABOUT, Runtime="python3.13", Architectures=["arm64"], MemorySize=512, Timeout=300,
                        Handler="index.handler", Role=arn("CheckerRole"), Code={"ZipFile": HANDLER.read_text()}, LoggingConfig={"LogGroup": ref("Logs")},
                        Environment={"Variables": {"SECRET_ID": ref("Keys"), "CODE_URL": CODE_URL, "BUCKET": ref("Store")}})
@@ -116,17 +136,18 @@ def template() -> dict[str, Any]:
                                                                       "RetryPolicy": {"MaximumRetryAttempts": 0}}),
             "NoRetry": resource("AWS::Lambda::EventInvokeConfig", FunctionName=ref("Checker"), Qualifier="$LATEST", MaximumRetryAttempts=0),
             **workers(),
+            **(existing() if with_existing else {}),
         },
         "Outputs": {"FunctionName": {"Value": ref("Checker")}, "WorkersName": {"Value": ref("Workers")}},
     }
 
 
-def rendered() -> str:
+def rendered(with_existing: bool = True) -> str:
     for source in (HANDLER, WORKERS_HANDLER):
         length = len(source.read_text())
         if length >= CONSOLE_CODE_LIMIT:
             raise ValueError(f"{source.relative_to(ROOT)} is {length} characters; the console takes fewer than {CONSOLE_CODE_LIMIT}")
-    return json.dumps(template(), indent=1) + "\n"
+    return json.dumps(template(with_existing), indent=1) + "\n"
 
 
 def current() -> bool:
@@ -139,5 +160,7 @@ if __name__ == "__main__":
             TEMPLATE.write_text(rendered())
         case ["check"]:
             sys.exit(None if current() else "cloud/exit-watch.json is stale: python3 fund.py setup")
+        case ["without-existing"]:
+            print(rendered(with_existing=False), end="")
         case _:
             sys.exit(__doc__)
