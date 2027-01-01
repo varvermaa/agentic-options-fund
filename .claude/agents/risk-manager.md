@@ -1,6 +1,6 @@
 ---
 name: risk-manager
-description: Independent limit checks; a FAIL stops new entries; reviews changes to entries, exits, size and orders.
+description: Reviews changes to entries, exits, size and orders; new trades are reviewed by the challenge_trade helper on AWS.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob, Bash, Edit, Write

@@ -77,6 +77,16 @@ type Decision {
   concise_rationale: String!
   strategy_id: String
   strategy_name: String
+  risk_review: RiskReview
+}
+
+enum RiskOpinion { PASS VETO ASK NONE }
+
+type RiskReview {
+  by: String!
+  verdict: RiskOpinion!
+  reason: String!
+  manager_reply: String
 }
 
 type OpenRisk {

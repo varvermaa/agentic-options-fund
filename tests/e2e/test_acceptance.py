@@ -1114,6 +1114,50 @@ def test_an_exit_needs_no_brain_search(world: World) -> None:
     assert world.book["orders"]
 
 
+@covers("AC123")
+def test_an_approved_trade_needs_the_risk_helpers_review(world: World) -> None:
+    world.list_ticker("SPY")
+    printed = world.ping().text
+    assert "challenge_trade" in printed and "risk_review" in printed
+    for missing in (..., None):
+        refused = world.decide("SPY", risk_review=missing)
+        assert "NO TRADE" in refused.text and "challenge_trade" in refused.text and not world.desk_orders()
+    world.decide("SPY")
+    assert len(world.desk_orders()) == 1
+
+
+@covers("AC123")
+@pytest.mark.parametrize("verdict", ["VETO", "ASK", "NONE"])
+def test_an_objection_stops_the_trade_until_the_manager_answers_it(world: World, verdict: str) -> None:
+    world.list_ticker("SPY")
+    world.ping()
+    review = {"by": "test-model", "verdict": verdict, "reason": "the gap is wide", "manager_reply": None}
+    for silent in (None, "", "  "):
+        refused = world.decide("SPY", risk_review={**review, "manager_reply": silent})
+        assert "NO TRADE" in refused.text and "the gap is wide" in refused.text and not world.desk_orders()
+    world.decide("SPY", risk_review={**review, "manager_reply": "the gap closed at noon"})
+    assert len(world.desk_orders()) == 1
+    kept = json.dumps(decision_records(world), default=str)
+    assert "the gap is wide" in kept and "the gap closed at noon" in kept
+
+
+@covers("AC123")
+def test_a_pass_overrides_nothing_and_a_refusal_needs_no_review(world: World) -> None:
+    world.list_ticker("SPY")
+    world.ping()
+    assert "NO TRADE" in world.decide("SPY", short_strike=1).text
+    refusal = world.decide("SPY", decision="VETO", veto_reasons=["news"], risk_review=...)
+    assert "challenge_trade" not in refusal.text and not world.desk_orders()
+
+
+@covers("AC123")
+def test_a_close_waits_for_no_review(world: World) -> None:
+    world.list_ticker("SPY")
+    world.hold_spread("SPY", close_cost=0.2)
+    world.ping()
+    assert world.book["orders"]
+
+
 RULE = {"date": "2024-02-01", "seats": ["portfolio-manager"], "enforced_by": None, "status": "trusted", "evidence": "a replay", "proof": ["desk-replay-01"],
         "proposed_by": "quant-researcher", "challenged_by": "risk-manager", "retest": "2099-01-21", "strategies": ["putspread-daily-01"]}
 

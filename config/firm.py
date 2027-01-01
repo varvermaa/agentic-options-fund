@@ -83,7 +83,7 @@ SEATS: Final[Mapping[str, Seat]] = {
         _valuedge("preview_backtest", "get_backtest_result", "get_historical_stock_prices", "get_stock_technicals"),
     ),
     "risk-manager": Seat(
-        "Independent limit checks; a FAIL stops new entries; reviews changes to entries, exits, size and orders",
+        "Reviews changes to entries, exits, size and orders; new trades are reviewed by the challenge_trade helper on AWS",
         ("trading/checks.py",),
     ),
     "event-analyst": Seat(
@@ -121,7 +121,11 @@ def owner_of(file: str) -> str | None:
 
 WAKE_STEPS: Final[Mapping[str, str]] = {
     "CANDIDATES": "python3 fund.py talk ask event-analyst with the candidate's tickers and look_up dates (the task carries the news); "
-    "record dates with trading/events.py; {checks}; argue once against; write state/desk/decision.json "
+    "record dates with trading/events.py; {checks}; then get a second opinion on the proposed new trade (never on a close): through the AWS connector "
+    "invoke the Workers function of the exit-watch stack (output WorkersName) with "
+    '{{"jobs":[{{"task":"challenge_trade","input":"..."}}]}}, the input giving ticker, strikes, expiry, credit, size, checks result, when quotes and news '
+    "were read and what is held; copy by, verdict and reason into risk_review (when it answers by manager or cannot be reached: verdict NONE with its why); "
+    "it only advises and you decide, and any verdict but PASS needs your manager_reply; argue once against; write state/desk/decision.json "
     "(type Decision in contracts/schema.graphql; default VETO); python3 fund.py execute state/desk/decision.json; then do the DEBRIEF step",
     "EXIT": "already done by code; read the notes; an unfilled exit is sent again next hour",
     "TEST_EXIT": "already done by code; tell the client",

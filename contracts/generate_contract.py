@@ -48,10 +48,32 @@ def field_line(field: gql.FieldDefinitionNode) -> str:
     return f"    {field.name.value}: {annotation}"
 
 
+def used_first(schema_text: str) -> list[gql.DefinitionNode]:
+    """The definitions with enums first and every type after the types its fields use, so that each name exists when it is read."""
+    nodes = sorted(gql.parse(schema_text).definitions, key=lambda n: not isinstance(n, gql.EnumTypeDefinitionNode))
+    objects = {n.name.value: n for n in nodes if isinstance(n, gql.ObjectTypeDefinitionNode)}
+    ordered: list[gql.DefinitionNode] = []
+
+    def place(node: gql.DefinitionNode) -> None:
+        if node in ordered:
+            return
+        for field in node.fields if isinstance(node, gql.ObjectTypeDefinitionNode) else ():
+            named = field.type
+            while not isinstance(named, gql.NamedTypeNode):
+                named = named.type  # type: ignore[attr-defined]
+            if named.name.value in objects:
+                place(objects[named.name.value])
+        ordered.append(node)
+
+    for node in nodes:
+        place(node)
+    return ordered
+
+
 def generate(schema_text: str) -> str:
     gql.build_schema(schema_text)
     blocks = [HEADER.rstrip()]
-    for node in sorted(gql.parse(schema_text).definitions, key=lambda n: not isinstance(n, gql.EnumTypeDefinitionNode)):
+    for node in used_first(schema_text):
         if isinstance(node, gql.EnumTypeDefinitionNode):
             values = ", ".join(f'"{v.name.value}"' for v in node.values)
             blocks.append(f"type {node.name.value} = Literal[{values}]")

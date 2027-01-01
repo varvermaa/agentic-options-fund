@@ -23,7 +23,8 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from config.firm import MAX_DAILY_LOSS_FRAC, WAKE_STEPS, costs_paid, payments_affordable, spendable
-from contracts.contract import Candidate, ClosedTrade, Decision, OpenRisk, Quote, Spread
+from contracts.contract import Candidate, ClosedTrade, Decision, OpenRisk, Quote, RiskReview, Spread
+from contracts.validate import contract_problems
 from storage import logs, unstored
 from trading import alpaca, data, events, execute, misses, vrp
 
@@ -37,6 +38,7 @@ AWS_CLOSE_ID = re.compile(r"AWS-X-([A-Z.]+)-([A-Z_]+)-(-?\d+)-\d{12}")
 FINISHED_ORDER = ("filled", "canceled", "expired", "rejected", "replaced", "done_for_day", "calculated")
 AWS_STALE_HOURS, SESSION_MINUTES_LEFT_AFTER_AN_HOUR, ALERT_CHARACTERS, ALERTS_SHOWN, ALERTS_REMEMBERED = 2, 330, 300, 10, 500
 FAILED_CHECK = "could not be checked or closed: "
+NO_RISK_REVIEW: Final = "no usable risk_review: ask the challenge_trade helper on AWS and copy its by, verdict and reason into risk_review"
 CANDIDATE_KEYS_IN_WAKE: Final = ("ticker", "strategy", "expiration", "short_strike", "long_strike", "credit_limit", "max_loss_per_contract",
                                  "max_contracts", "short_delta", "iv_rv_spread", "breakeven", "look_up")
 OPERATING_COST_RUN = ["trading/costs.py"]
@@ -697,9 +699,32 @@ def brain_searched_today(ticker: str, today: dt.date) -> bool:
     return any(ticker in r["words"] and r["time"].startswith(today.isoformat()) for r in logs.rows("recall.jsonl"))
 
 
+def given_review(d: Any) -> RiskReview | None:
+    review = d.get("risk_review") if isinstance(d, dict) else None
+    return None if review is None or contract_problems(review, RiskReview) else cast(RiskReview, review)
+
+
+def risk_objection(d: Any) -> str | None:
+    """Why an approval may not go on: no review by the risk helper, or an objection the manager has not answered."""
+    review = given_review(d)
+    if review is None:
+        return NO_RISK_REVIEW
+    if review["verdict"] == "PASS" or (review.get("manager_reply") or "").strip():
+        return None
+    return f"the risk helper says {review['verdict']}: {review['reason']}; answer it in risk_review.manager_reply to go on"
+
+
+def review_record(d: Any) -> list[str]:
+    review = given_review(d)
+    if review is None:
+        return []
+    reply = (review.get("manager_reply") or "").strip()
+    return [f"risk helper {review['by']} said {review['verdict']}: {review['reason']}", *([f"manager replied: {reply}"] if reply else [])]
+
+
 def record_rejected_decision(today: dt.date, d: dict[str, Any], why: list[str]) -> None:
     if d.get("ticker"):
-        record_decision(today, str(d["ticker"]), "VETO", "; ".join(str(x) for x in [*(d.get("veto_reasons") or []), *why]))
+        record_decision(today, str(d["ticker"]), "VETO", "; ".join(str(x) for x in [*(d.get("veto_reasons") or []), *why, *review_record(d)]))
     day = day_load(today)
     day["actions"].append(f"{d.get('ticker', '?')} vetoed")
     day["next"] = "Next: default is cash; screen again tomorrow."
@@ -766,6 +791,10 @@ def cmd_execute(a: argparse.Namespace, outside: Outside) -> None:
         ok, why = False, [f"today's news is missing: python3 fund.py market news {c['ticker']}"]
     if ok and c is not None and not brain_searched_today(c["ticker"], today):
         ok, why = False, [f"the brain was not searched today: python3 fund.py brain recall {c['ticker']}"]
+    if ok and (objection := risk_objection(d)):
+        ok, why = False, [objection]
+    if not ok and isinstance(d, dict) and d.get("decision") == "APPROVE" and d.get("risk_review") is not None and given_review(d) is None:
+        why = list(dict.fromkeys([*why, NO_RISK_REVIEW]))
     if ok and not window and not a.dry:
         ok, why = False, ["outside the trade window (last 30 minutes before the close)"]
     if not ok:
@@ -786,7 +815,7 @@ def cmd_execute(a: argparse.Namespace, outside: Outside) -> None:
         return
     res = execute.execute(legs, n, quotes, cfg, False, cid)
     day = day_load(today)
-    record_decision(today, c["ticker"], "APPROVE", d["concise_rationale"])
+    record_decision(today, c["ticker"], "APPROVE", "; ".join([d["concise_rationale"], *review_record(d)]))
     if res["status"] == "filled":
         record_filled_entry(cfg, today, equity, spreads, c, d, n, cid, res, day)
     else:

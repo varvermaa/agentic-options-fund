@@ -32,6 +32,9 @@ type StrategyStatus = Literal["waiting", "testing", "unproven", "failed", "rejec
 type ExitRule = Literal["TAKE_PROFIT", "STOP_LOSS", "DTE_EXIT"]
 
 
+type RiskOpinion = Literal["PASS", "VETO", "ASK", "NONE"]
+
+
 type LegSide = Literal["buy", "sell"]
 
 
@@ -96,6 +99,13 @@ class Candidate(TypedDict):
     metrics: NotRequired[Any | None]
 
 
+class RiskReview(TypedDict):
+    by: str
+    verdict: RiskOpinion
+    reason: str
+    manager_reply: NotRequired[str | None]
+
+
 class Decision(TypedDict):
     ticker: str
     strategy: Strategy
@@ -110,6 +120,7 @@ class Decision(TypedDict):
     concise_rationale: str
     strategy_id: NotRequired[str | None]
     strategy_name: NotRequired[str | None]
+    risk_review: NotRequired[RiskReview | None]
 
 
 class OpenRisk(TypedDict):

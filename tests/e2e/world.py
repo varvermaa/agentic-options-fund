@@ -142,9 +142,10 @@ class World:
         if read_news:
             self.run("reporting/market.py", "news", ticker)
         decision = {"ticker": ticker, "strategy": "BULL_PUT_SPREAD", "expiration": day(DAYS_TO_EXPIRY), "short_strike": SHORT_STRIKE, "long_strike": LONG_STRIKE,
-                    "decision": "APPROVE", "confidence_score": 70, "binary_catalyst_detected": False, "sector": "test", "veto_reasons": [], "concise_rationale": "test"}
+                    "decision": "APPROVE", "confidence_score": 70, "binary_catalyst_detected": False, "sector": "test", "veto_reasons": [], "concise_rationale": "test",
+                    "risk_review": {"by": "test-model", "verdict": "PASS", "reason": "nothing found", "manager_reply": None}}
         path = self.folder / "decision.json"
-        path.write_text(json.dumps({**decision, **changes}))
+        path.write_text(json.dumps({k: v for k, v in {**decision, **changes}.items() if v is not ...}))
         return self.run("fund.py", "execute", str(path))
 
     def desk_orders(self, prefix: str = "DESK-") -> list[dict[str, Any]]:
