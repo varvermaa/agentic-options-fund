@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ("agents", "cloud", "config", "contracts", "storage", "memory", "quality", "reporting", "trading", ".claude")
-FILES = ("CLAUDE.md", "fund.py", "run_desk.py")
+FILES = ("CLAUDE.md", "fund.py")
 TASK = {"goal": "Check SPY", "done_when": "a verdict with a source", "answer": {"verdict": "ok or not"}}
 REPLY = {"status": "done", "evidence": [{"claim": "cap is 10%", "source": "config/desk.json:1"}], "assumed": [], "against": "the file may be old", "answer": {"verdict": "ok"},
          "confidence": 80, "check": "read the file", "files_read": ["config/desk.json"], "next_time": "same"}

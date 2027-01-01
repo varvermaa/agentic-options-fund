@@ -1810,7 +1810,7 @@ def test_broken_private_records_never_stop_the_end_of_day(world: World) -> None:
 @covers("AC92")
 def test_nothing_writes_to_the_google_sheet() -> None:
     folders = ("agents", "cloud", "config", "contracts", "memory", "quality", "reporting", "storage", "trading")
-    files = [ROOT / "run_desk.py", ROOT / "CLAUDE.md", *(p for folder in folders for p in (ROOT / folder).glob("*.py")), *(ROOT / ".claude").rglob("*.md")]
+    files = [ROOT / "fund.py", ROOT / "CLAUDE.md", *(p for folder in folders for p in (ROOT / folder).glob("*.py")), *(ROOT / ".claude").rglob("*.md")]
     banned = re.compile(r"google[_ ]sheet|sheet_queue|ops/sheet|update_values", re.IGNORECASE)
     assert not [str(f.relative_to(ROOT)) for f in files if f.is_file() and "__pycache__" not in str(f) and banned.search(f.read_text())]
 
@@ -2407,6 +2407,7 @@ def test_a_busy_page_host_is_asked_again_for_a_short_time(world: World, tmp_path
         assert len(aws_calls(world, "published")) == 1 + bool(result["sent"])
     assert len([m for m in result["sent"] if "not published" in m["Message"]]) == alerts
     assert sum(publish_page.BUSY_WAITS) <= 25
+    assert "amplify:ListJobs" in (ROOT / "cloud/exit-watch.json").read_text()
 
 
 @covers("AC113")

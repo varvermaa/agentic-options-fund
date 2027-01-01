@@ -41,13 +41,25 @@ class BadRequestException(Exception):
 
 
 class Hosting:
+    def looks_left(self) -> int:
+        looked = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("looked")
+        return max(int(os.environ.get("PAGE_BUSY") or 0) - (int(looked.read_text()) if looked.exists() else 0), 0)
+
+    def look(self, more: int = 0) -> None:
+        """Each look lets time pass; a refused deployment leaves a stuck job behind, as the real host does, so it costs `more` looks."""
+        looked = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("looked")
+        looked.write_text(str((int(looked.read_text()) if looked.exists() else 0) + 1 - more))
+
+    def list_jobs(self, appId: str, branchName: str, maxResults: int) -> dict[str, Any]:
+        busy = self.looks_left()
+        self.look()
+        return {"jobSummaries": [{"jobId": "6", "status": "RUNNING" if busy else "SUCCEED"}][:maxResults]}
+
     def create_deployment(self, appId: str, branchName: str) -> dict[str, str]:
         if os.environ.get("PAGE_DOWN"):
             raise OSError("the page host is down")
-        refused = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("busy_times")
-        so_far = int(refused.read_text()) if refused.exists() else 0
-        if so_far < int(os.environ.get("PAGE_BUSY") or 0):
-            refused.write_text(str(so_far + 1))
+        if self.looks_left():
+            self.look(more=3)
             raise BadRequestException("The last job was not finished")
         return {"jobId": "7", "zipUploadUrl": "https://uploads.s3.us-east-2.amazonaws.com/page.zip?signed=secret"}
 

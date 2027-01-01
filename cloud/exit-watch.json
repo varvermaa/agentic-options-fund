@@ -127,6 +127,7 @@
         {
          "Effect": "Allow",
          "Action": [
+          "amplify:ListJobs",
           "amplify:CreateDeployment",
           "amplify:StartDeployment"
          ],

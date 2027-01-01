@@ -54,7 +54,7 @@ def page_statements() -> list[dict[str, object]]:
     """Lets the checker deploy to the one page named in the settings, and nothing when none is named."""
     app = json.loads(SETTINGS.read_text()).get("page_app")
     target = {"Fn::Sub": f"arn:aws:amplify:${{AWS::Region}}:${{AWS::AccountId}}:apps/{app}/*"}
-    return [allow(["amplify:CreateDeployment", "amplify:StartDeployment"], target)] if app else []
+    return [allow(["amplify:ListJobs", "amplify:CreateDeployment", "amplify:StartDeployment"], target)] if app else []
 
 
 def template() -> dict[str, Any]:

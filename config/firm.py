@@ -96,7 +96,7 @@ SEATS: Final[Mapping[str, Seat]] = {
     ),
     "code-engineer": Seat("Builds approved changes until the tests pass", ("trading/desk.py", "trading/weekly.py", "memory/brief.py", "agents/talk.py",
         "memory/standard.py", "quality/gate.py", "agents/blast_radius.py", "contracts/generate_contract.py", "contracts/validate.py", "trading/watch.py", "cloud/",
-        "contracts/__init__.py", "config/__init__.py", "quality/__init__.py", "agents/__init__.py", "ops/",
+        "contracts/__init__.py", "config/__init__.py", "quality/__init__.py", "agents/__init__.py",
         "agents/wake.py", "trading/misses.py")),
     "execution-trader": Seat(
         "Fill rate, slippage and the price ladder",
@@ -105,7 +105,7 @@ SEATS: Final[Mapping[str, Seat]] = {
     "crowd-panel": Seat("One independent voice in a simulated crowd; an echo of its inputs, never evidence", has_shell=False, edits_code=False),
     "data-analyst": Seat("The client's web page and scorecard", ("reporting/web_data.py", "reporting/page/")),
     "data-engineer": Seat("Market-data capture, quality, latency and backups", ("trading/alpaca.py", "trading/data.py", "reporting/market.py", "reporting/query.py",
-        "trading/__init__.py", "run_desk.py", "fund.py", "quality/pipeline.py", "quality/pack.py", "reporting/fund_tables.py", "reporting/publish_page.py",
+        "trading/__init__.py", "fund.py", "quality/pipeline.py", "quality/pack.py", "reporting/fund_tables.py", "reporting/publish_page.py",
         "memory/learnings.py",
         "storage/", "trading/snapshots.py")),
     "data-scientist": Seat("Designs and judges experiments on the target metrics",

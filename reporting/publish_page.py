@@ -17,6 +17,7 @@ from reporting import fund_tables, web_data
 BRANCH = "main"
 UPLOAD_SECONDS = 30
 BUSY_WAITS = (2, 3, 5, 7, 8)
+BUSY = ("PENDING", "PROVISIONING", "RUNNING", "CANCELLING")
 
 
 def bundle(data: str) -> bytes:
@@ -27,15 +28,20 @@ def bundle(data: str) -> bytes:
     return out.getvalue()
 
 
+def busy(hosting: Any, app: str) -> bool:
+    jobs = hosting.list_jobs(appId=app, branchName=BRANCH, maxResults=1)["jobSummaries"]
+    return bool(jobs) and jobs[0]["status"] in BUSY
+
+
 def new_deployment(hosting: Any, app: str) -> dict[str, str]:
-    """Amplify refuses a deployment while the one before is still running, so wait and ask again."""
+    """A deployment refused while one is running leaves a stuck job behind, so look first and create once."""
     for wait in BUSY_WAITS:
-        try:
-            return dict(hosting.create_deployment(appId=app, branchName=BRANCH))
-        except Exception as problem:
-            if type(problem).__name__ != "BadRequestException":
-                raise
+        if not busy(hosting, app):
+            break
         time.sleep(wait)
+    else:
+        if busy(hosting, app):
+            raise TimeoutError("the page host is still busy")
     return dict(hosting.create_deployment(appId=app, branchName=BRANCH))
 
 

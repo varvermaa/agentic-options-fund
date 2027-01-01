@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 NOW = dt.datetime.now(ZoneInfo("America/New_York"))
 TODAY = NOW.date()
-CODE = ("agents", "cloud", "config", "contracts", "memory", "quality", "reporting", "storage", "trading", "fund.py", "run_desk.py", ".claude", "CLAUDE.md")
+CODE = ("agents", "cloud", "config", "contracts", "memory", "quality", "reporting", "storage", "trading", "fund.py", ".claude", "CLAUDE.md")
 SAMPLE_RECORDS = ROOT / "tests/e2e/sample_records"
 SHORT_STRIKE, LONG_STRIKE, DAYS_TO_EXPIRY = 87, 82, 38
 NO_PREMIUM, WEEKLY_EXPIRY = 0.001, 7
@@ -134,7 +134,7 @@ class World:
         return Result(done.returncode, done.stdout + done.stderr)
 
     def ping(self) -> Result:
-        return self.run("run_desk.py", "ping")
+        return self.run("fund.py", "ping")
 
     def decide(self, ticker: str, read_news: bool = True, search_brain: bool = True, **changes: Any) -> Result:
         if search_brain:

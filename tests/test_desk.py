@@ -82,7 +82,6 @@ def test_earned_sizing_ladder():
 
 
 def test_test_spreads_are_watched():
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "ops"))
     from trading import test_trade
     s, l = "ANT261231P00143000", "ANT261231P00138000"
     rec = {"client_order_id": "TEST-A", "live_status": "filled", "filled_qty": 1.0, "fill_credit": 1.5,
