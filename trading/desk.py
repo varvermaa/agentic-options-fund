@@ -26,7 +26,7 @@ from config.firm import MAX_DAILY_LOSS_FRAC, WAKE_STEPS, costs_paid, payments_af
 from contracts.contract import Candidate, ClosedTrade, Decision, OpenRisk, Quote, RiskReview, Spread
 from contracts.validate import contract_problems
 from storage import logs, unstored
-from trading import alpaca, data, events, execute, misses, vrp
+from trading import alpaca, data, events, execute, freshness, misses, vrp
 
 ET = ZoneInfo("America/New_York")
 STATE = os.path.join(HERE, "state", "desk")
@@ -797,6 +797,14 @@ def cmd_execute(a: argparse.Namespace, outside: Outside) -> None:
         why = list(dict.fromkeys([*why, NO_RISK_REVIEW]))
     if ok and not window and not a.dry:
         ok, why = False, ["outside the trade window (last 30 minutes before the close)"]
+    if ok:
+        assert c is not None
+        fresh, stale = freshness.recheck(c, cfg, screen["metrics"].get(c["ticker"], {}), today)
+        if fresh is None:
+            ok, why = False, stale
+        else:
+            c = fresh
+            ok, why, n = vrp.gate(d, [c], open_risk_rows(spreads, cfg), equity, cfg, closed_trades(), spendable(equity, positions))
     if not ok:
         if isinstance(d, dict) and not a.dry:
             record_rejected_decision(today, d, why)

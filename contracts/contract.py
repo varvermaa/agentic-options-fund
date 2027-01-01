@@ -123,6 +123,18 @@ class Decision(TypedDict):
     risk_review: NotRequired[RiskReview | None]
 
 
+class DataCheckRow(TypedDict):
+    date: str
+    time: str
+    ticker: str
+    short_age: NotRequired[float | None]
+    long_age: NotRequired[float | None]
+    missing: list[str]
+    options_received: int
+    options_incomplete: int
+    passed: bool
+
+
 class OpenRisk(TypedDict):
     ticker: str
     sector: str

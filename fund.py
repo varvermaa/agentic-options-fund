@@ -11,6 +11,7 @@ COMMANDS = {
     "market": "reporting.market", "metrics": "reporting.metrics", "publish": "reporting.publish_page", "query": "reporting.query",
     "results": "reporting.results", "tables": "reporting.fund_tables", "web_data": "reporting.web_data",
     "blast_radius": "agents.blast_radius", "talk": "agents.talk", "workers": "agents.workers",
+    "data_checks": "reporting.data_checks", "proposal": "reporting.proposal",
     "setup": "cloud.aws_setup", "tasks": "cloud.tasks", "contract": "contracts.generate_contract",
     "gate": "quality.gate", "pack": "quality.pack", "pipeline": "quality.pipeline",
 }

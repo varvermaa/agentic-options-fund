@@ -97,7 +97,7 @@ SEATS: Final[Mapping[str, Seat]] = {
     "code-engineer": Seat("Builds approved changes until the tests pass", ("trading/desk.py", "trading/weekly.py", "memory/brief.py", "agents/talk.py",
         "memory/standard.py", "quality/gate.py", "agents/blast_radius.py", "contracts/generate_contract.py", "contracts/validate.py", "trading/watch.py", "cloud/",
         "contracts/__init__.py", "config/__init__.py", "quality/__init__.py", "agents/__init__.py",
-        "agents/wake.py", "trading/misses.py", "agents/workers.py", "config/workers.json")),
+        "agents/wake.py", "trading/misses.py", "reporting/proposal.py", "agents/workers.py", "config/workers.json")),
     "execution-trader": Seat(
         "Fill rate, slippage and the price ladder",
         ("trading/execute.py", "trading/broker.py", "trading/test_trade.py", "trading/costs.py"),
@@ -107,7 +107,7 @@ SEATS: Final[Mapping[str, Seat]] = {
     "data-engineer": Seat("Market-data capture, quality, latency and backups", ("trading/alpaca.py", "trading/data.py", "reporting/market.py", "reporting/query.py",
         "trading/__init__.py", "fund.py", "quality/pipeline.py", "quality/pack.py", "reporting/fund_tables.py", "reporting/publish_page.py",
         "memory/learnings.py",
-        "storage/", "trading/snapshots.py")),
+        "storage/", "trading/snapshots.py", "trading/freshness.py", "reporting/data_checks.py")),
     "data-scientist": Seat("Designs and judges experiments on the target metrics",
                            ("memory/experiment.py", "memory/trend.py",
         "reporting/metrics.py", "reporting/results.py", "memory/brain.py", "memory/brain_firm.py", "memory/brain_days.py", "memory/brain_score.py", "memory/ask.py",
@@ -121,12 +121,12 @@ def owner_of(file: str) -> str | None:
 
 WAKE_STEPS: Final[Mapping[str, str]] = {
     "CANDIDATES": "python3 fund.py talk ask event-analyst with the candidate's tickers and look_up dates (the task carries the news); "
-    "record dates with trading/events.py; {checks}; then get a second opinion on the proposed new trade (never on a close): through the AWS connector "
-    "invoke the Workers function of the exit-watch stack (output WorkersName) with "
-    '{{"jobs":[{{"task":"challenge_trade","input":"..."}}]}}, the input giving ticker, strikes, expiry, credit, size, checks result, when quotes and news '
-    "were read and what is held; copy by, verdict and reason into risk_review (when it answers by manager or cannot be reached: verdict NONE with its why); "
-    "it only advises and you decide, and any verdict but PASS needs your manager_reply; argue once against; write state/desk/decision.json "
-    "(type Decision in contracts/schema.graphql; default VETO); python3 fund.py execute state/desk/decision.json; then do the DEBRIEF step",
+    "record dates with trading/events.py; {checks}; argue once against; write state/desk/decision.json (type Decision in contracts/schema.graphql; default "
+    "VETO) with risk_review null; for a trade you would approve (a new one, never a close) get a second opinion: python3 fund.py proposal "
+    "state/desk/decision.json prints the challenge_trade job; send it unchanged as the payload of the Workers function of the exit-watch stack (output "
+    "WorkersName) through the AWS connector; copy by, verdict and reason into risk_review (when it answers by manager or cannot be reached: verdict NONE "
+    "with its why); it only advises and you decide, and any verdict but PASS needs your manager_reply; python3 fund.py execute state/desk/decision.json; "
+    "then do the DEBRIEF step",
     "EXIT": "already done by code; read the notes; an unfilled exit is sent again next hour",
     "TEST_EXIT": "already done by code; tell the client",
     "GUARDRAIL": "python3 fund.py metrics report; fix the cause; name it in the debrief",

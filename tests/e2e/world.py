@@ -93,6 +93,12 @@ class World:
         self.book["tickers"][ticker] = {"options": put_chain(ticker, WEEKLY_EXPIRY, iv, price_step) | put_chain(ticker, days, iv, price_step), "bars": bars,
                                         "trade": {"p": 100.0, "t": NOW.isoformat()}}
 
+    def change_option(self, strike: float, delta: float | None = -0.19, ticker: str = "SPY", **quote: Any) -> None:
+        """Changes what the exchange now says about one option of the desk's expiry; a delta of None takes its Greeks away."""
+        option = self.book["tickers"][ticker]["options"][occ(ticker, DAYS_TO_EXPIRY, "P", strike)]
+        option["latestQuote"].update(quote)
+        option["greeks"] = {} if delta is None else {"delta": delta}
+
     def quote(self, symbol: str, bid: float, ask: float) -> None:
         ticker = self.book["tickers"].setdefault(symbol[:-15], {"options": {}, "bars": [], "trade": {"p": 100.0}})
         old = ticker["options"].get(symbol, option(bid, ask, -0.2, 0.3))

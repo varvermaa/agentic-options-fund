@@ -89,6 +89,18 @@ type RiskReview {
   manager_reply: String
 }
 
+type DataCheckRow {
+  date: String!
+  time: String!
+  ticker: String!
+  short_age: Float
+  long_age: Float
+  missing: [String!]!
+  options_received: Int!
+  options_incomplete: Int!
+  passed: Boolean!
+}
+
 type OpenRisk {
   ticker: String!
   sector: String!

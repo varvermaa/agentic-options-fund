@@ -1,5 +1,6 @@
 {
   "rules_version": "2.2.0",
+  "max_quote_age_sec": 60,
   "mandate": "Capital preservation; harvest the variance risk premium with defined-risk credit spreads. Default is NO TRADE.",
   "universe": [
     {

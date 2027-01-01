@@ -83,10 +83,19 @@ def in_dates(options: dict[str, Any], query: dict[str, str]) -> dict[str, Any]:
     return {s: o for s, o in options.items() if query["expiration_date_gte"] <= expiry(s) <= query["expiration_date_lte"]}
 
 
+def stamped(option: dict[str, Any]) -> dict[str, Any]:
+    """The option with its quote timed "age" seconds ago (1 unless set); an age of None leaves the time out."""
+    quote = dict(option.get("latestQuote") or {})
+    age = quote.pop("age", 1)
+    if quote and age is not None:
+        quote["t"] = (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=age)).isoformat()
+    return {**option, "latestQuote": quote}
+
+
 def data_route(book: dict[str, Any], path: str, query: dict[str, str]) -> Any:
     if path == "/v1beta1/options/snapshots":
         every_option = {s: o for t in book["tickers"].values() for s, o in t["options"].items()}
-        return {"snapshots": {s: every_option[s] for s in query["symbols"].split(",") if s in every_option}}
+        return {"snapshots": {s: stamped(every_option[s]) for s in query["symbols"].split(",") if s in every_option}}
     if path == "/v1beta1/news":
         return {"news": book["news"]}
     parts = path.split("/")
@@ -95,7 +104,7 @@ def data_route(book: dict[str, Any], path: str, query: dict[str, str]) -> Any:
     if ticker is None:
         raise LookupError(path)
     if "options" in parts:
-        return {"snapshots": in_dates(ticker["options"], query)}
+        return {"snapshots": {s: stamped(o) for s, o in in_dates(ticker["options"], query).items()}}
     return {"bars": ticker["bars"]} if parts[-1] == "bars" else {"latestTrade": ticker["trade"]}
 
 

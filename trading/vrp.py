@@ -3,7 +3,7 @@ import datetime as dt
 import math
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 from config.firm import MAX_FUND_LOSS_AT_RISK
 from contracts.contract import Candidate, ClosedTrade, Decision, ExitRule, OpenRisk, Option, Quote, Right, Snapshot, Spread, Strategy
@@ -119,6 +119,25 @@ def _delta(o: Option) -> float:
     return delta
 
 
+def delta_ok(delta: float, cfg: dict[str, Any]) -> bool:
+    return bool(cfg["short_delta_min"] <= abs(delta) <= cfg["short_delta_max"])
+
+
+def priced(short: Quote, long: Quote, delta: float, right: Right, strike: float, width: float, cfg: dict[str, Any]) -> dict[str, Any] | None:
+    """A spread's figures at these two quotes; None when a leg is not tradable or the credit is under the desk's minimum."""
+    short_mid, long_mid = mid(short), mid(long)
+    if short_mid is None or long_mid is None or not leg_ok(short, cfg) or not leg_ok(long, cfg):
+        return None
+    credit_mid = short_mid - long_mid
+    credit = round(credit_mid - cfg["slippage_frac"] * ((short["ask"] - short["bid"]) + (long["ask"] - long["bid"])), 2)
+    if credit < cfg["min_credit_frac"] * width:
+        return None
+    return {"short_delta": round(delta, 3), "short_quote": [short["bid"], short["ask"]], "long_quote": [long["bid"], long["ask"]],
+            "credit_mid": round(credit_mid, 3), "credit_limit": credit, "credit_frac": round(credit / width, 3),
+            "max_loss_per_contract": round((width - credit) * 100 + 2 * cfg["commission_per_contract"], 2),
+            "breakeven": round(strike - credit if right == "P" else strike + credit, 2), "pop_approx": round(1 - abs(delta), 3)}
+
+
 def screen(snap: Snapshot, closes: list[float], today: dt.date, cfg: dict[str, Any], name: str) -> tuple[dict[str, Any], list[Candidate]]:
     """Return (metrics, candidates). Deterministic: same snapshot in, same candidates out."""
     u = next(x for x in cfg["universe"] if x["symbol"] == name)
@@ -131,6 +150,7 @@ def screen(snap: Snapshot, closes: list[float], today: dt.date, cfg: dict[str, A
     spread = (iv - rv) if iv is not None and rv is not None else None
     metrics: dict[str, Any] = {"ticker": name, "sector": u["sector"], "spot": spot, "asof": snap.get("asof"), "iv30": iv, "rv30": rv,
                "iv_rv_spread": spread, "trend": tr, "sma_fast": f, "sma_slow": s, "low20": lo20, "high20": hi20,
+               "options_received": len(opts), "options_incomplete": sum(not o["bid"] or not o["ask"] or o.get("delta") is None for o in opts),
                "reasons": []}
     if iv is None or rv is None or spread is None:
         metrics["reasons"].append("no IV or RV: no trade")
@@ -153,35 +173,23 @@ def screen(snap: Snapshot, closes: list[float], today: dt.date, cfg: dict[str, A
     for strat in strategies:
         right: Right = "P" if strat == "BULL_PUT_SPREAD" else "C"
         shorts_nearest_target_first = [o for o in opts if o["expiry"] == expiry and o["right"] == right and o.get("delta") is not None
-                                       and cfg["short_delta_min"] <= abs(_delta(o)) <= cfg["short_delta_max"]]
+                                       and delta_ok(_delta(o), cfg)]
         shorts_nearest_target_first.sort(key=lambda o: abs(abs(_delta(o)) - cfg["short_delta_target"]))
         for sh in shorts_nearest_target_first:
             k_long = sh["strike"] - u["width"] if right == "P" else sh["strike"] + u["width"]
             lg = by_key.get((expiry, right, k_long))
-            if not lg or not leg_ok(sh, cfg) or not leg_ok(lg, cfg):
+            if not lg or (cfg.get("require_support") and strike_is_inside_20_day_range(right, sh["strike"], lo20, hi20)):
                 continue
-            if cfg.get("require_support") and strike_is_inside_20_day_range(right, sh["strike"], lo20, hi20):
+            figures = priced(sh, lg, _delta(sh), right, sh["strike"], u["width"], cfg)
+            if figures is None:
                 continue
-            short_mid, long_mid = mid(sh), mid(lg)
-            assert short_mid is not None and long_mid is not None
-            credit_mid = short_mid - long_mid
-            slip = cfg["slippage_frac"] * ((sh["ask"] - sh["bid"]) + (lg["ask"] - lg["bid"]))
-            credit = round(credit_mid - slip, 2)
-            if credit < cfg["min_credit_frac"] * u["width"]:
-                continue
-            max_loss = round((u["width"] - credit) * 100 + 2 * cfg["commission_per_contract"], 2)
-            be = sh["strike"] - credit if right == "P" else sh["strike"] + credit
-            cands.append({"ticker": name, "sector": u["sector"], "strategy": strat, "expiration": expiry,
-                          "dte": (dt.date.fromisoformat(expiry) - today).days,
-                          "short_strike": sh["strike"], "long_strike": k_long, "short_symbol": sh["symbol"],
-                          "long_symbol": lg["symbol"], "short_delta": round(_delta(sh), 3),
-                          "short_quote": [sh["bid"], sh["ask"]], "long_quote": [lg["bid"], lg["ask"]],
-                          "credit_mid": round(credit_mid, 3), "credit_limit": credit, "width": u["width"],
-                          "credit_frac": round(credit / u["width"], 3), "max_loss_per_contract": max_loss,
-                          "breakeven": round(be, 2), "pop_approx": round(1 - abs(_delta(sh)), 3),
-                          "short_vs_low20": round(sh["strike"] / lo20 - 1, 4) if lo20 and right == "P" else None,
-                          "short_vs_high20": round(sh["strike"] / hi20 - 1, 4) if hi20 and right == "C" else None,
-                          "iv30": round(iv, 4), "rv30": round(rv, 4), "iv_rv_spread": round(spread, 4)})
+            cands.append(cast("Candidate", {
+                "ticker": name, "sector": u["sector"], "strategy": strat, "expiration": expiry, "dte": (dt.date.fromisoformat(expiry) - today).days,
+                "short_strike": sh["strike"], "long_strike": k_long, "short_symbol": sh["symbol"], "long_symbol": lg["symbol"], "width": u["width"],
+                **figures,
+                "short_vs_low20": round(sh["strike"] / lo20 - 1, 4) if lo20 and right == "P" else None,
+                "short_vs_high20": round(sh["strike"] / hi20 - 1, 4) if hi20 and right == "C" else None,
+                "iv30": round(iv, 4), "rv30": round(rv, 4), "iv_rv_spread": round(spread, 4)}))
             break
     if strategies and not cands:
         metrics["reasons"].append("no liquid strike pair passed the delta, bid-ask, 20-day range and credit checks")
