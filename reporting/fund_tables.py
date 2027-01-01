@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""The fund tables, rebuilt from the paper account and this machine's records; `save` also reads the AWS bill and publishes the page.
+"""The fund tables, rebuilt from the paper account and this machine's records; `save` also reads the AWS bill.
 
 python3 fund.py tables preview   prints {table: rows}
-python3 fund.py tables save      writes the rows to DynamoDB, publishes the page and prints what went wrong by kind
+python3 fund.py tables save      writes the rows to DynamoDB and prints what went wrong by kind
 """
 import contextlib
 import datetime as dt
@@ -454,9 +454,8 @@ if __name__ == "__main__":
                 done = save(tables, [] if "without-records" in only else record_rows("data_checks"))
             except Exception as problem:
                 sys.exit(" ".join(f"{type(problem).__name__}: {problem}".split())[:300])
-            from reporting import publish_page
             differences = f"Rows read back from the tables differ: {'; '.join(done.differences)}"[:300] if done.differences else None
             print(json.dumps({"problems": left_out, "history": history, "bill": done.bill, "stored": {"same": done.same, "of": done.written},
-                              "differences": differences, "evaluations": done.evaluations, "page": None if "without-page" in only else publish_page.publish()}))
+                              "differences": differences, "evaluations": done.evaluations}))
         case _:
             sys.exit(__doc__)

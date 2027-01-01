@@ -274,8 +274,10 @@ def web_data(tables: dict[str, list[Row]]) -> Row:
     trades = sorted(tables.get("fund-trades", []), key=lambda t: (t["filled_at"], t["order_id"]))
     lots, _, _ = fund_tables.pair(trades, fund_tables.commission())
     shown, finished = spreads(lots, {t["order_id"] for t in trades if t.get("test")}, newest_mids(tables.get("fund-positions", [])), today)
-    market = [{"date": d["date"], "value": d["value"], "low": d["value"] if d.get("low") is None else d["low"], "spy": d["market"]}
-              for d in days if d.get("market") is not None]
+    priced = [d for d in days if d.get("market") is not None]
+    if priced and now.get("market") is None:
+        priced.append({**now, "market": priced[-1]["market"]})
+    market = [{"date": d["date"], "value": d["value"], "low": d["value"] if d.get("low") is None else d["low"], "spy": d["market"]} for d in priced]
     weekly = firm.weekly_cost(today)
     trading = any(s["status"] == "open" for s in shown)
     paper = sorted(tables.get("fund-paper-trades", []), key=lambda r: (r["opened"], r["ticker"], r["setting"], len(r["trade_id"]), r["trade_id"]))

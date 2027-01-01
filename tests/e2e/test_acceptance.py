@@ -1439,6 +1439,17 @@ def test_a_broken_record_or_page_never_stops_a_close(world: World, tmp_path: Pat
     assert option_orders(world)[0]["status"] == "filled" and any("tables were not written" in m["Message"] for m in result["sent"])
 
 
+@covers("AC136")
+@pytest.mark.parametrize("job", [[], [""], ["everything"], ["watch", "record"]])
+def test_a_task_without_one_known_job_does_nothing_and_fails(world: World, job: list[str]) -> None:
+    world.hold_spread("SPY", close_cost=0.2)
+    world.set_minutes_to_close(MIDDAY)
+    closing(world, on=True)
+    done = world.run("cloud/tasks.py", "schedule", *job)
+    assert done.code != 0 and all(name in done.text for name in ("watch", "record", "publish"))
+    assert not option_orders(world) and not aws_calls(world, "table") and not aws_calls(world, "published")
+
+
 @covers("AC134")
 def test_a_failed_record_never_hides_a_failed_watcher(world: World, tmp_path: Path) -> None:
     (world.folder / "config/desk.json").write_text("broken")
@@ -1872,13 +1883,25 @@ def test_the_scorecard_adds_up_from_the_trades_shown(world: World) -> None:
     assert (value["closed_trades"], value["won_trades"], value["success_rate"], value["filled_orders"]) == (2, 1, 0.5, 4)
     assert value["revenue"] == pytest.approx(won + lost) and value["revenue_per_order"] == pytest.approx((won + lost) / 4, abs=0.01)
     assert value["profit_factor"] == pytest.approx(won / -lost, abs=0.01) and value["break_even_rate"] == pytest.approx(1.75 / 2.25, abs=0.0001)
-    assert (value["fund_return"], value["market_return"], value["lead"]) == (pytest.approx(-0.01), pytest.approx(-0.02), pytest.approx(0.01))
-    assert value["biggest_drop"] == pytest.approx(-0.1) and value["drop_now"] == pytest.approx(-0.1)
+    assert (value["fund_return"], value["market_return"], value["lead"]) == (pytest.approx(0), pytest.approx(-0.02), pytest.approx(0.02))
+    assert value["biggest_drop"] == pytest.approx(-0.1) and value["drop_now"] == pytest.approx(100 / 110 - 1, abs=0.00001)
     assert (lines["success_rate"]["target"], lines["success_rate"]["met"]) == (value["break_even_rate"], False)
     assert (lines["profit_factor"]["target"], lines["profit_factor"]["met"]) == (1.5, True)
     assert (lines["biggest_drop"]["target"], lines["biggest_drop"]["met"], lines["lead"]["target"], lines["lead"]["met"]) == (-0.15, True, 0, True)
     assert "met" not in lines["revenue"] or lines["revenue"]["met"] is None
     assert sum(s["closed"] for s in data["strategies"]) == 2 and sum(s["revenue"] for s in data["strategies"]) == pytest.approx(won + lost)
+
+
+@covers("AC135")
+def test_the_return_agrees_with_the_profit_on_a_closed_day(world: World) -> None:
+    three_days(world)
+    world.book["account"]["equity"] = "102000"
+    del world.book["tickers"]["SPY"]["bars"][1]
+    data = web_data(world)
+    value = {name: line.get("value") for name, line in scorecard(data).items()}
+    assert data["profit"] == 2000 and value["fund_return"] == pytest.approx(data["profit"] / data["start_value"])
+    assert value["market_return"] == pytest.approx(-0.02) and value["lead"] == pytest.approx(0.04)
+    assert value["drop_now"] == 0 and value["biggest_drop"] == pytest.approx(-0.01)
 
 
 @covers("AC90")
