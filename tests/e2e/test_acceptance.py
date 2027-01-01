@@ -1344,6 +1344,43 @@ def test_the_aws_setup_file_is_current_and_holds_no_secret() -> None:
     assert not kinds & {"AWS::SNS::Topic", "AWS::CloudWatch::Alarm"} and "mail" not in before.lower()
 
 
+def allowed_tables(role: str) -> set[tuple[str, str]]:
+    """(action, table) pairs a role may use; every table must be named by its own box in the setup file."""
+    setup = json.loads((ROOT / "cloud/exit-watch.json").read_text())["Resources"]
+    found = set()
+    for statement in setup[role]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]:
+        actions = [a for a in ([statement["Action"]] if isinstance(statement["Action"], str) else statement["Action"]) if a.startswith("dynamodb:")]
+        for target in (statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]]) if actions else []:
+            box, attribute = target["Fn::GetAtt"]
+            assert attribute == "Arn"
+            found |= {(action, setup[box]["Properties"]["TableName"]) for action in actions}
+    return found
+
+
+def used_tables(world: World) -> set[tuple[str, str]]:
+    return {(c["action"], c["name"]) for c in aws_calls(world, "table")}
+
+
+@covers("AC133")
+def test_the_checker_may_use_exactly_the_tables_it_uses(world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    closed_put_spread(world)
+    filled_t_bills(world, "10000")
+    paper_trades(world)
+    missed_trade(world)
+    from_private_state(world)
+    world.hold_spread("SPY", close_cost=0.8)
+    monkeypatch.setenv("ROW_LOST", "fund-expenses order-2")
+    aws_run(world, tmp_path, TEST_RUN)
+    assert used_tables(world) == allowed_tables("CheckerRole")
+
+
+@covers("AC133")
+def test_the_checker_may_publish_only_to_the_page_in_the_setup_file() -> None:
+    setup = json.loads((ROOT / "cloud/exit-watch.json").read_text())["Resources"]
+    target, = [s["Resource"] for s in setup["CheckerRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"] if "amplify" in json.dumps(s["Action"])]
+    assert target == {"Fn::Sub": "${Page.Arn}/*"}
+
+
 @covers("AC81")
 def test_the_published_code_brings_its_own_time_zone() -> None:
     environment = {**os.environ, "PYTHONTZPATH": str(ROOT / "cloud/zoneinfo")}

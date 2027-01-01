@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from tests.e2e.test_acceptance import aws_calls, covers, raised, save_tables, tables, web_data
+from tests.e2e.test_acceptance import allowed_tables, aws_calls, covers, raised, save_tables, tables, used_tables, web_data
 from tests.e2e.world import World
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -145,6 +145,14 @@ def test_a_worker_has_no_keys_and_no_way_to_trade(world: World) -> None:
     from quality import gate
     reached = {module for _, module in gate.imports(__import__("ast").parse((ROOT / "agents/workers.py").read_text()))}
     assert not any(module.startswith("trading") for module in reached)
+
+
+@covers("AC133")
+def test_the_workers_may_use_exactly_the_tables_they_use(world: World) -> None:
+    work(world, {FIRST: [GOOD]})
+    save_tables(world, {"fund-ai-calls": {"old": spent(dt.datetime.now(dt.UTC), 24.9999)}})
+    work(world, {FIRST: [GOOD]})
+    assert used_tables(world) == allowed_tables("WorkersRole")
 
 
 @covers("AC120")

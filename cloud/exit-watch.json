@@ -111,13 +111,195 @@
         },
         {
          "Effect": "Allow",
-         "Action": [
-          "dynamodb:PutItem",
-          "dynamodb:Scan"
-         ],
-         "Resource": {
-          "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-*"
-         }
+         "Action": "dynamodb:Scan",
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "TradesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "PositionsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExitsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "DecisionsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "BacktestsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExperimentsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExpensesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "DaysTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "PaperTradesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "MissedTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "BillsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "AlertsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "LessonsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "AiCallsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ScoresTable",
+            "Arn"
+           ]
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
+         "Action": "dynamodb:PutItem",
+         "Resource": [
+          {
+           "Fn::GetAtt": [
+            "TradesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "PositionsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExitsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "DecisionsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "BacktestsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExperimentsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ExpensesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "DaysTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "PaperTradesTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "MissedTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "BillsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "AlertsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "LessonsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "EventsTable",
+            "Arn"
+           ]
+          },
+          {
+           "Fn::GetAtt": [
+            "ScoresTable",
+            "Arn"
+           ]
+          }
+         ]
         },
         {
          "Effect": "Allow",
@@ -132,7 +314,7 @@
           "amplify:StartDeployment"
          ],
          "Resource": {
-          "Fn::Sub": "arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d2id3vvxoxl2hp/*"
+          "Fn::Sub": "${Page.Arn}/*"
          }
         }
        ]
@@ -310,10 +492,22 @@
          ],
          "Resource": [
           {
-           "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-ai-calls"
-          },
+           "Fn::GetAtt": [
+            "AiCallsTable",
+            "Arn"
+           ]
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
+         "Action": "dynamodb:PutItem",
+         "Resource": [
           {
-           "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-alerts"
+           "Fn::GetAtt": [
+            "AlertsTable",
+            "Arn"
+           ]
           }
          ]
         },

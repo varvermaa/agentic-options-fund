@@ -3,7 +3,6 @@
 
 python3 fund.py setup         writes cloud/exit-watch.json from the two handlers in cloud/
 python3 fund.py setup check   fails when that file is out of date
-python3 fund.py setup without-existing   prints that file without the tables and the page, for the update before their import
 """
 import json
 import sys
@@ -11,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-HANDLER, TEMPLATE, SETTINGS = ROOT / "cloud/handler.py", ROOT / "cloud/exit-watch.json", ROOT / "cloud/settings.json"
+HANDLER, TEMPLATE = ROOT / "cloud/handler.py", ROOT / "cloud/exit-watch.json"
 WORKERS_HANDLER, WORKERS = ROOT / "cloud/workers_handler.py", ROOT / "config/workers.json"
 TABLES = ROOT / "cloud/tables.json"
 CODE_URL = "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live"
@@ -53,11 +52,23 @@ def private_bucket() -> dict[str, Any]:
     return bucket | {"DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain"}
 
 
-def page_statements() -> list[dict[str, object]]:
-    """Lets the checker deploy to the one page named in the settings, and nothing when none is named."""
-    app = json.loads(SETTINGS.read_text()).get("page_app")
-    target = {"Fn::Sub": f"arn:aws:amplify:${{AWS::Region}}:${{AWS::AccountId}}:apps/{app}/*"}
-    return [allow(["amplify:ListJobs", "amplify:CreateDeployment", "amplify:StartDeployment"], target)] if app else []
+def box(table: str) -> str:
+    """The name of a table's box in the setup file."""
+    return "".join(word.title() for word in table.removeprefix("fund-").split("-")) + "Table"
+
+
+def on_tables(action: str | list[str], *tables: str) -> dict[str, object]:
+    return allow(action, [arn(box(table)) for table in tables])
+
+
+def checker_table_statements() -> list[dict[str, object]]:
+    """The checker reads no events, which it only writes, and writes no calls to models, which it only reads."""
+    tables = json.loads(TABLES.read_text())
+    return [on_tables("dynamodb:Scan", *(t for t in tables if t != "fund-events")), on_tables("dynamodb:PutItem", *(t for t in tables if t != "fund-ai-calls"))]
+
+
+def page_statement() -> dict[str, object]:
+    return allow(["amplify:ListJobs", "amplify:CreateDeployment", "amplify:StartDeployment"], {"Fn::Sub": "${Page.Arn}/*"})
 
 
 def model_arns() -> list[dict[str, str]]:
@@ -75,13 +86,13 @@ def model_arns() -> list[dict[str, str]]:
 
 def workers() -> dict[str, dict[str, Any]]:
     """A second function that only calls models: it has no account keys and nothing starts it but the manager."""
-    tables = [{"Fn::Sub": f"arn:aws:dynamodb:${{AWS::Region}}:${{AWS::AccountId}}:table/{name}"} for name in ("fund-ai-calls", "fund-alerts")]
     function = resource("AWS::Lambda::Function", Description="Asks models on Amazon Bedrock to read and judge text; it cannot trade.",
                         Runtime="python3.13", Architectures=["arm64"], MemorySize=512, Timeout=300, Handler="index.handler", Role=arn("WorkersRole"),
                         Code={"ZipFile": WORKERS_HANDLER.read_text()}, LoggingConfig={"LogGroup": ref("WorkersLogs")},
                         Environment={"Variables": {"CODE_URL": CODE_URL, "BUCKET": ref("Store")}})
     may = role("lambda.amazonaws.com", allow(["logs:CreateLogStream", "logs:PutLogEvents"], arn("WorkersLogs")),
-               allow("s3:GetObject", {"Fn::Sub": "${Store.Arn}/learnings/*"}), allow(["dynamodb:PutItem", "dynamodb:Scan"], tables),
+               allow("s3:GetObject", {"Fn::Sub": "${Store.Arn}/learnings/*"}), on_tables(["dynamodb:PutItem", "dynamodb:Scan"], "fund-ai-calls"),
+               on_tables("dynamodb:PutItem", "fund-alerts"),
                allow("bedrock:InvokeModel", model_arns()))
     return {"WorkersLogs": log_group(), "WorkersRole": may, "Workers": function,
             "WorkersNoRetry": resource("AWS::Lambda::EventInvokeConfig", FunctionName=ref("Workers"), Qualifier="$LATEST", MaximumRetryAttempts=0)}
@@ -100,7 +111,7 @@ def existing() -> dict[str, dict[str, Any]]:
     found = {}
     for name, table in json.loads(TABLES.read_text()).items():
         keys = table["key"]
-        found["".join(word.title() for word in name.removeprefix("fund-").split("-")) + "Table"] = kept(
+        found[box(name)] = kept(
             "AWS::DynamoDB::Table", TableName=name, BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": key, "KeyType": kind} for key, kind in zip(keys, ("HASH", "RANGE"), strict=False)],
             AttributeDefinitions=[{"AttributeName": key, "AttributeType": "S"} for key in keys])
@@ -109,7 +120,7 @@ def existing() -> dict[str, dict[str, Any]]:
     return found
 
 
-def template(with_existing: bool = True) -> dict[str, Any]:
+def template() -> dict[str, Any]:
     checker = resource("AWS::Lambda::Function", Description=ABOUT, Runtime="python3.13", Architectures=["arm64"], MemorySize=512, Timeout=300,
                        Handler="index.handler", Role=arn("CheckerRole"), Code={"ZipFile": HANDLER.read_text()}, LoggingConfig={"LogGroup": ref("Logs")},
                        Environment={"Variables": {"SECRET_ID": ref("Keys"), "CODE_URL": CODE_URL, "BUCKET": ref("Store")}})
@@ -127,8 +138,7 @@ def template(with_existing: bool = True) -> dict[str, Any]:
             "CheckerRole": role("lambda.amazonaws.com", allow(["logs:CreateLogStream", "logs:PutLogEvents"], arn("Logs")),
                                 allow("secretsmanager:GetSecretValue", ref("Keys")), allow("s3:PutObject", {"Fn::Sub": "${Store.Arn}/*"}),
                                 allow("s3:GetObject", {"Fn::Sub": "${Store.Arn}/learnings/*"}),
-                                allow(["dynamodb:PutItem", "dynamodb:Scan"], {"Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-*"}),
-                                allow("ce:GetCostAndUsage", "*"), *page_statements()),
+                                *checker_table_statements(), allow("ce:GetCostAndUsage", "*"), page_statement()),
             "Checker": checker,
             "ScheduleRole": role("scheduler.amazonaws.com", allow("lambda:InvokeFunction", arn("Checker"))),
             "Schedule": resource("AWS::Scheduler::Schedule", ScheduleExpression="rate(5 minutes)", FlexibleTimeWindow={"Mode": "OFF"},
@@ -136,18 +146,18 @@ def template(with_existing: bool = True) -> dict[str, Any]:
                                                                       "RetryPolicy": {"MaximumRetryAttempts": 0}}),
             "NoRetry": resource("AWS::Lambda::EventInvokeConfig", FunctionName=ref("Checker"), Qualifier="$LATEST", MaximumRetryAttempts=0),
             **workers(),
-            **(existing() if with_existing else {}),
+            **existing(),
         },
         "Outputs": {"FunctionName": {"Value": ref("Checker")}, "WorkersName": {"Value": ref("Workers")}},
     }
 
 
-def rendered(with_existing: bool = True) -> str:
+def rendered() -> str:
     for source in (HANDLER, WORKERS_HANDLER):
         length = len(source.read_text())
         if length >= CONSOLE_CODE_LIMIT:
             raise ValueError(f"{source.relative_to(ROOT)} is {length} characters; the console takes fewer than {CONSOLE_CODE_LIMIT}")
-    return json.dumps(template(with_existing), indent=1) + "\n"
+    return json.dumps(template(), indent=1) + "\n"
 
 
 def current() -> bool:
@@ -160,7 +170,5 @@ if __name__ == "__main__":
             TEMPLATE.write_text(rendered())
         case ["check"]:
             sys.exit(None if current() else "cloud/exit-watch.json is stale: python3 fund.py setup")
-        case ["without-existing"]:
-            print(rendered(with_existing=False), end="")
         case _:
             sys.exit(__doc__)
