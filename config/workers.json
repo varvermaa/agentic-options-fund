@@ -1,0 +1,53 @@
+{
+ "monthly_cap_usd": 25,
+ "prices": {
+  "openai.gpt-oss-120b-1:0": [
+   0.15,
+   0.6
+  ],
+  "us.amazon.nova-lite-v1:0": [
+   0.06,
+   0.24
+  ]
+ },
+ "tasks": {
+  "news_sort": {
+   "seat": "event-analyst",
+   "model": "openai.gpt-oss-120b-1:0",
+   "fallback": "us.amazon.nova-lite-v1:0",
+   "max_tokens": 1000,
+   "asks": 1,
+   "needs_knowledge": false,
+   "instruction": "You sort one news item about a listed company for an options trading desk. Decide what it is. company_event: it reports or announces something that can move this company's share price sharply, such as results, guidance, a merger, a ruling, a recall or an approval. macro_event: it is about the economy or markets as a whole, such as rates, inflation or jobs. noise: opinion, price commentary, lists or repeats with nothing new. Copy the one sentence that shows it. Give the reason in under 20 words. When unsure between noise and an event, choose the event.",
+   "fields": {
+    "verdict": [
+     "company_event",
+     "macro_event",
+     "noise"
+    ],
+    "sentence": "quote",
+    "reason": "text"
+   },
+   "verdict": "verdict"
+  },
+  "event_date": {
+   "seat": "event-analyst",
+   "model": "openai.gpt-oss-120b-1:0",
+   "fallback": "us.amazon.nova-lite-v1:0",
+   "max_tokens": 1000,
+   "asks": 1,
+   "needs_knowledge": false,
+   "instruction": "You find the date of one upcoming company event in a page of text. confirmed: the company or an official body states the date. estimated: the text gives a date but calls it expected, estimated or projected, or it comes from a third party. none: the text gives no date for a coming event; then write none as the date and leave the sentence empty. Never work a date out or fill it in from memory. A past event is not a coming one. Copy the sentence that states the date.",
+   "fields": {
+    "verdict": [
+     "confirmed",
+     "estimated",
+     "none"
+    ],
+    "date": "date",
+    "sentence": "quote"
+   },
+   "verdict": "verdict"
+  }
+ }
+}

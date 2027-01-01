@@ -327,6 +327,7 @@ function costs(d) {
   return [table(['Cost', `#Total since ${day(c.since)}`], [
     {cells: [['Claude', '', `${money(c.claude_monthly)} a month`], money(c.claude)]},
     {cells: [['AWS', '', c.aws_read_on ? `From the AWS bill read on ${day(c.aws_read_on)}, before free credit` : 'The bill has not been read yet'], figure(c.aws, 'dollars')]},
+    {cells: [['Helper models on AWS this month', '', `Stops at ${money(c.models_monthly_cap)} a month; part of the AWS bill`], money(c.models_this_month)]},
     {total: true, cells: ['Total spent', figure(c.total, 'dollars')]},
     {total: true, cells: [['Cost per completed trade', '', 'Total spent, divided by trades closed'], figure(c.per_trade, 'dollars')]}]), pretend];
 }

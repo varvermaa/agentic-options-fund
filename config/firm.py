@@ -97,7 +97,7 @@ SEATS: Final[Mapping[str, Seat]] = {
     "code-engineer": Seat("Builds approved changes until the tests pass", ("trading/desk.py", "trading/weekly.py", "memory/brief.py", "agents/talk.py",
         "memory/standard.py", "quality/gate.py", "agents/blast_radius.py", "contracts/generate_contract.py", "contracts/validate.py", "trading/watch.py", "cloud/",
         "contracts/__init__.py", "config/__init__.py", "quality/__init__.py", "agents/__init__.py",
-        "agents/wake.py", "trading/misses.py")),
+        "agents/wake.py", "trading/misses.py", "agents/workers.py", "config/workers.json")),
     "execution-trader": Seat(
         "Fill rate, slippage and the price ladder",
         ("trading/execute.py", "trading/broker.py", "trading/test_trade.py", "trading/costs.py"),

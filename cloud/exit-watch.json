@@ -252,12 +252,147 @@
     "Qualifier": "$LATEST",
     "MaximumRetryAttempts": 0
    }
+  },
+  "WorkersLogs": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 14
+   },
+   "DeletionPolicy": "Delete",
+   "UpdateReplacePolicy": "Delete"
+  },
+  "WorkersRole": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       },
+       "Action": "sts:AssumeRole"
+      }
+     ]
+    },
+    "Policies": [
+     {
+      "PolicyName": "only-what-it-needs",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+         ],
+         "Resource": {
+          "Fn::GetAtt": [
+           "WorkersLogs",
+           "Arn"
+          ]
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": "s3:GetObject",
+         "Resource": {
+          "Fn::Sub": "${Store.Arn}/learnings/*"
+         }
+        },
+        {
+         "Effect": "Allow",
+         "Action": [
+          "dynamodb:PutItem",
+          "dynamodb:Scan"
+         ],
+         "Resource": [
+          {
+           "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-ai-calls"
+          },
+          {
+           "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fund-alerts"
+          }
+         ]
+        },
+        {
+         "Effect": "Allow",
+         "Action": "bedrock:InvokeModel",
+         "Resource": [
+          {
+           "Fn::Sub": "arn:aws:bedrock:${AWS::Region}::foundation-model/openai.gpt-oss-120b-1:0"
+          },
+          {
+           "Fn::Sub": "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0"
+          },
+          {
+           "Fn::Sub": "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.amazon.nova-lite-v1:0"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "Workers": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Description": "Asks models on Amazon Bedrock to read and judge text; it cannot trade.",
+    "Runtime": "python3.13",
+    "Architectures": [
+     "arm64"
+    ],
+    "MemorySize": 512,
+    "Timeout": 300,
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "WorkersRole",
+      "Arn"
+     ]
+    },
+    "Code": {
+     "ZipFile": "import contextlib\nimport io\nimport json\nimport os\nimport shutil\nimport subprocess\nimport sys\nimport tarfile\nimport tempfile\nimport time\nimport urllib.request\nfrom pathlib import Path\nfrom typing import Any\n\nimport boto3  # type: ignore[import-not-found]\n\n\ndef published_code(work: Path) -> Path:\n    copy = work / \"code\"\n    if not copy.is_dir() or time.time() - copy.stat().st_mtime > 600:\n        work.mkdir(parents=True, exist_ok=True)\n        fresh = Path(tempfile.mkdtemp(dir=work))\n        try:\n            with urllib.request.urlopen(os.environ[\"CODE_URL\"], timeout=30) as reply, tarfile.open(fileobj=io.BytesIO(reply.read())) as archive:\n                archive.extractall(fresh, filter=\"data\")\n            shutil.rmtree(copy, ignore_errors=True)\n            fresh.rename(copy)\n            os.utime(copy)\n        except Exception:\n            if not copy.is_dir():\n                raise\n        finally:\n            shutil.rmtree(fresh, ignore_errors=True)\n    return next(copy.glob(\"*/fund.py\")).parent\n\n\ndef fund(code: Path, *arguments: str) -> Any:\n    return subprocess.run([sys.executable, \"fund.py\", *arguments], cwd=code, capture_output=True, text=True, timeout=240)\n\n\ndef handler(event: dict[str, Any], context: object) -> list[dict[str, Any]]:\n    work = Path(os.environ.get(\"WORK_FOLDER\", \"/tmp/fund\"))\n    code = published_code(work)\n    shutil.rmtree(code / \"records\", ignore_errors=True)\n    packed = work / \"learnings.tar.gz\"\n    packed.unlink(missing_ok=True)\n    with contextlib.suppress(Exception):\n        packed.write_bytes(boto3.client(\"s3\").get_object(Bucket=os.environ[\"BUCKET\"], Key=f\"learnings/{packed.name}\")[\"Body\"].read())\n        fund(code, \"learnings\", \"unpack\", str(packed), \"--replace\")\n    jobs = work / \"jobs.json\"\n    jobs.write_text(json.dumps(event[\"jobs\"]))\n    done = fund(code, \"workers\", str(jobs))\n    if done.returncode:\n        raise RuntimeError(f\"the workers failed: {(done.stderr.strip().splitlines() or ['no output'])[-1][:300]}\")\n    return list(json.loads(done.stdout.splitlines()[-1]))\n"
+    },
+    "LoggingConfig": {
+     "LogGroup": {
+      "Ref": "WorkersLogs"
+     }
+    },
+    "Environment": {
+     "Variables": {
+      "CODE_URL": "https://codeload.github.com/varvermaa/agentic-options-fund/tar.gz/refs/heads/live",
+      "BUCKET": {
+       "Ref": "Store"
+      }
+     }
+    }
+   }
+  },
+  "WorkersNoRetry": {
+   "Type": "AWS::Lambda::EventInvokeConfig",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "Workers"
+    },
+    "Qualifier": "$LATEST",
+    "MaximumRetryAttempts": 0
+   }
   }
  },
  "Outputs": {
   "FunctionName": {
    "Value": {
     "Ref": "Checker"
+   }
+  },
+  "WorkersName": {
+   "Value": {
+    "Ref": "Workers"
    }
   }
  }

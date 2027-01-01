@@ -224,7 +224,7 @@ def ladder(cfg: Row) -> list[Row]:
     return [{"closed_trades": 0, "risk": sizing["probation_risk_frac"]}, *({"closed_trades": t["min_trades"], "risk": t["risk_frac"]} for t in sizing["tiers"])]
 
 
-def running_costs(today: dt.date, completed: int, bills: list[Row]) -> Row:
+def running_costs(today: dt.date, completed: int, bills: list[Row], calls: list[Row]) -> Row:
     """Real money spent to run the fund, apart from the pretend weekly cost; unknown without an AWS reading."""
     since = firm.REAL_COSTS_SINCE
     months = (today.year - since.year) * 12 + today.month - since.month + (today.day >= since.day)
@@ -232,7 +232,11 @@ def running_costs(today: dt.date, completed: int, bills: list[Row]) -> Row:
     newest: Row = max(bills, key=lambda r: r["read_on"], default={})
     aws = newest.get("total")
     total = None if aws is None else round(claude + aws, 2)
+    month = f"{today:%Y-%m}"
+    models = sum(row["cost"] for row in calls if row["time"].startswith(month))
+    cap = json.loads((ROOT / "config/workers.json").read_text())["monthly_cap_usd"]
     return {"since": str(since), "claude_monthly": firm.CLAUDE_MONTHLY_USD, "claude": claude, "aws": aws, "aws_read_on": newest.get("read_on"), "total": total,
+            "models_this_month": round(models, 2), "models_monthly_cap": cap,
             "per_trade": None if total is None or not completed else round(total / completed, 2)}
 
 
@@ -269,7 +273,7 @@ def web_data(tables: dict[str, list[Row]]) -> Row:
             "spreads": shown, "paper_rule": paper_rule(), "scorecard": scorecard(finished, market, cfg), "strategies": strategy_results(finished),
             "missed": missed_losses(tables.get("fund-missed", [])), "limits": limit_lines(cfg, weekly), "ladder": ladder(cfg), "paper_trades": paper,
             "alerts": without_order_ids(recent_alerts(tables.get("fund-alerts", [])), order_ids(tables)),
-            "running_costs": running_costs(today, len(finished), tables.get("fund-bills", [])),
+            "running_costs": running_costs(today, len(finished), tables.get("fund-bills", []), tables.get("fund-ai-calls", [])),
             "realized": round(sum(t["result"] for t in finished), 2), "unrealized": unrealized_total(shown)}
 
 

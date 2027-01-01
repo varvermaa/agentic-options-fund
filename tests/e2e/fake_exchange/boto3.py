@@ -9,7 +9,7 @@ KEYS = {"fund-trades": ("order_id",), "fund-positions": ("date", "symbol"), "fun
         "fund-backtests": ("experiment_id", "run"), "fund-experiments": ("experiment_id",), "fund-expenses": ("order_id",),
         "fund-days": ("date",), "fund-paper-trades": ("trade_id",),
         "fund-missed": ("trade",), "fund-bills": ("read_on",),
-        "fund-alerts": ("alert_id",), "fund-lessons": ("agent", "lesson_id")}
+        "fund-alerts": ("alert_id",), "fund-lessons": ("agent", "lesson_id"), "fund-ai-calls": ("call_id",)}
 
 
 def plain(value: Any) -> Any:
@@ -78,6 +78,24 @@ class Bills:
         return {"ResultsByTime": [{"Total": {"UnblendedCost": {"Amount": amount, "Unit": "USD"}}} for amount in ("0.25", "0.15")]}
 
 
+class Models:
+    """Answers from replies.json: for each model a list of replies, used in order; a text, "CUT:text" or "DOWN"."""
+
+    def converse(self, **asked: Any) -> dict[str, Any]:
+        store = Path(os.environ["FAKE_EXCHANGE_BOOK"]).with_name("replies.json")
+        replies = json.loads(store.read_text())
+        model, text = asked["modelId"], asked["messages"][0]["content"][0]["text"]
+        noted("model", model=model, system=asked["system"][0]["text"], text=text, keys=sorted(k for k in os.environ if k.startswith("APCA")))
+        reply = replies[model].pop(0)
+        store.write_text(json.dumps(replies))
+        if reply == "DOWN":
+            raise OSError("the model is down")
+        cut = reply.startswith("CUT:")
+        content = [{"reasoningContent": {"reasoningText": {"text": "thinking"}}}, {"text": reply.removeprefix("CUT:")}]
+        return {"output": {"message": {"role": "assistant", "content": content}}, "stopReason": "max_tokens" if cut else "end_turn",
+                "usage": {"inputTokens": 1000, "outputTokens": 100, "totalTokens": 1100}}
+
+
 class ConditionalCheckFailedException(Exception):
     """What AWS raises when a row that must be new is already there."""
 
@@ -114,8 +132,8 @@ class Resource:
         return Table(name)
 
 
-def client(service: str, **_: Any) -> Hosting | Bills:
-    made: dict[str, Hosting | Bills] = {"amplify": Hosting(), "ce": Bills()}
+def client(service: str, **_: Any) -> Hosting | Bills | Models:
+    made: dict[str, Hosting | Bills | Models] = {"amplify": Hosting(), "ce": Bills(), "bedrock-runtime": Models()}
     return made[service]
 
 

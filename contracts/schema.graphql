@@ -481,8 +481,35 @@ type RunningCosts {
   claude: Float!
   aws: Float
   aws_read_on: String
+  models_this_month: Float!
+  models_monthly_cap: Float!
   total: Float
   per_trade: Float
+}
+
+type AiCallRow {
+  call_id: String!
+  time: String!
+  task: String!
+  model: String!
+  tokens_in: Int!
+  tokens_out: Int!
+  cost: Float!
+  outcome: CallOutcome!
+}
+
+enum CallOutcome {
+  ANSWERED
+  REFUSED
+  CUT_OFF
+  FAILED
+}
+
+type WorkerAnswer {
+  task: String!
+  by: String!
+  answer: String
+  why: String!
 }
 
 type AlertRow {

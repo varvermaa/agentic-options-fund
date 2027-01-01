@@ -619,5 +619,63 @@
     }
    }
   }
+ },
+ "fund-ai-calls": {
+  "key": [
+   "call_id"
+  ],
+  "schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "title": "AiCallRow",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "call_id",
+    "time",
+    "task",
+    "model",
+    "tokens_in",
+    "tokens_out",
+    "cost",
+    "outcome"
+   ],
+   "properties": {
+    "call_id": {
+     "type": "string"
+    },
+    "time": {
+     "type": "string"
+    },
+    "task": {
+     "type": "string"
+    },
+    "model": {
+     "type": "string"
+    },
+    "tokens_in": {
+     "type": "integer"
+    },
+    "tokens_out": {
+     "type": "integer"
+    },
+    "cost": {
+     "type": "number"
+    },
+    "outcome": {
+     "$ref": "#/$defs/CallOutcome"
+    }
+   },
+   "$defs": {
+    "CallOutcome": {
+     "type": "string",
+     "enum": [
+      "ANSWERED",
+      "REFUSED",
+      "CUT_OFF",
+      "FAILED"
+     ]
+    }
+   }
+  }
  }
 }

@@ -32,6 +32,18 @@ type StrategyStatus = Literal["waiting", "testing", "unproven", "failed", "rejec
 type ExitRule = Literal["TAKE_PROFIT", "STOP_LOSS", "DTE_EXIT"]
 
 
+type LegSide = Literal["buy", "sell"]
+
+
+type SpreadStatus = Literal["open", "closed"]
+
+
+type Unit = Literal["percent", "dollars", "count", "ratio"]
+
+
+type CallOutcome = Literal["ANSWERED", "REFUSED", "CUT_OFF", "FAILED"]
+
+
 class Quote(TypedDict):
     bid: float
     ask: float
@@ -307,12 +319,6 @@ class SeatReply(TypedDict):
     next_time: str
 
 
-type LegSide = Literal["buy", "sell"]
-
-
-type SpreadStatus = Literal["open", "closed"]
-
-
 class TradeLeg(TypedDict):
     symbol: str
     side: LegSide
@@ -454,9 +460,6 @@ class PaperTradeRow(TypedDict):
     result: NotRequired[float | None]
 
 
-type Unit = Literal["percent", "dollars", "count", "ratio"]
-
-
 class ScoreLine(TypedDict):
     id: str
     name: str
@@ -497,8 +500,28 @@ class RunningCosts(TypedDict):
     claude: float
     aws: NotRequired[float | None]
     aws_read_on: NotRequired[str | None]
+    models_this_month: float
+    models_monthly_cap: float
     total: NotRequired[float | None]
     per_trade: NotRequired[float | None]
+
+
+class AiCallRow(TypedDict):
+    call_id: str
+    time: str
+    task: str
+    model: str
+    tokens_in: int
+    tokens_out: int
+    cost: float
+    outcome: CallOutcome
+
+
+class WorkerAnswer(TypedDict):
+    task: str
+    by: str
+    answer: NotRequired[str | None]
+    why: str
 
 
 class AlertRow(TypedDict):

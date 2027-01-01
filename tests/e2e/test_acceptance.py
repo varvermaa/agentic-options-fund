@@ -25,7 +25,6 @@ import pytest
 from tests.e2e.world import DAYS_TO_EXPIRY, NO_PREMIUM, ROOT, TODAY, Result, World, closes, day, occ
 
 CRITERIA = {c["id"] for c in json.loads((ROOT / "tests/acceptance.json").read_text())}
-COVERED: set[str] = set()
 MIDDAY = 200
 QUIET, WAKE = 0, 10
 FIRST_COST_WEEK = dt.date(2027, 1, 4)
@@ -37,7 +36,8 @@ def cost_due(date: dt.date) -> int:
 
 
 def covers[F: Callable[..., None]](*criteria: str) -> Callable[[F], F]:
-    COVERED.update(criteria)
+    """Names the criteria a test proves."""
+    assert set(criteria) <= CRITERIA
     return lambda test: test
 
 
@@ -1541,10 +1541,11 @@ def tables(world: World) -> dict[str, dict[str, Any]]:
     return dict(json.loads(world.book_path.with_name("tables.json").read_text()))
 
 
-WRITTEN_BY_THE_AWS_RUN = {"fund-bills", "fund-alerts"}
+WRITTEN_BY_THE_AWS_RUN = {"fund-bills", "fund-alerts", "fund-ai-calls"}
 TABLE_ROWS = {"fund-trades": "TradeRow", "fund-positions": "PositionRow", "fund-exits": "ExitRow", "fund-decisions": "DecisionRow", "fund-backtests": "BacktestRow",
               "fund-experiments": "ExperimentRow", "fund-expenses": "ExpenseRow", "fund-days": "DayRow", "fund-paper-trades": "PaperTradeRow",
-              "fund-missed": "MissedRow", "fund-bills": "BillRow", "fund-alerts": "AlertRow", "fund-lessons": "LessonRow"}
+              "fund-missed": "MissedRow", "fund-bills": "BillRow", "fund-alerts": "AlertRow", "fund-lessons": "LessonRow",
+              "fund-ai-calls": "AiCallRow"}
 
 
 @covers("AC89")
@@ -1557,7 +1558,7 @@ def test_the_tables_hold_the_records_once(world: World, tmp_path: Path) -> None:
     world.hold_spread("SPY", close_cost=0.8)
     result = aws_run(world, tmp_path, {"source": "console"}, {"source": "console"})
     saved = tables(world)
-    assert not result["failed"] and set(saved) == set(TABLE_ROWS)
+    assert not result["failed"] and set(saved) == set(TABLE_ROWS) - {"fund-ai-calls"}
     assert set(saved["fund-trades"]) == {"order-0", "order-1"} and set(saved["fund-expenses"]) == {"order-2"}
     assert saved["fund-expenses"]["order-2"]["amount"] == pytest.approx(10000)
     row, = saved["fund-exits"].values()
@@ -2313,7 +2314,8 @@ def test_each_agent_is_told_what_to_ask_and_when() -> None:
 
 
 def test_every_criterion_has_a_test() -> None:
-    assert COVERED == CRITERIA
+    named = {found for path in (ROOT / "tests/e2e").glob("test_*.py") for line in re.findall(r"^@covers\((.+)\)$", path.read_text(), re.M) for found in re.findall(r"AC\d+", line)}
+    assert named == CRITERIA
 
 
 SEND_THE_ORDER = """

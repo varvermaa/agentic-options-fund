@@ -10,7 +10,7 @@ COMMANDS = {
     "learnings": "memory.learnings", "standard": "memory.standard", "trend": "memory.trend",
     "market": "reporting.market", "metrics": "reporting.metrics", "publish": "reporting.publish_page", "query": "reporting.query",
     "results": "reporting.results", "tables": "reporting.fund_tables", "web_data": "reporting.web_data",
-    "blast_radius": "agents.blast_radius", "talk": "agents.talk",
+    "blast_radius": "agents.blast_radius", "talk": "agents.talk", "workers": "agents.workers",
     "setup": "cloud.aws_setup", "tasks": "cloud.tasks", "contract": "contracts.generate_contract",
     "gate": "quality.gate", "pack": "quality.pack", "pipeline": "quality.pipeline",
 }

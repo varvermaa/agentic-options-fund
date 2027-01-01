@@ -299,8 +299,13 @@ def stored(store: Any, name: str) -> list[Row]:
 
 
 def read_tables() -> dict[str, list[Row]]:
+    """Every table's rows; the models' calls are only a figure on the page, so a table that cannot be read counts as empty."""
     store = database()
-    return {name: stored(store, name) for name in TABLES}
+    found = {name: stored(store, name) for name in TABLES if name != "fund-ai-calls"}
+    try:
+        return found | {"fund-ai-calls": stored(store, "fund-ai-calls")}
+    except Exception:
+        return found
 
 
 def merged_day(new: Row, old: Row) -> Row:
