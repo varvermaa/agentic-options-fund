@@ -130,6 +130,7 @@ class DataCheckRow(TypedDict):
     short_age: NotRequired[float | None]
     long_age: NotRequired[float | None]
     missing: list[str]
+    options_listed: NotRequired[int | None]
     options_received: int
     options_incomplete: int
     passed: bool

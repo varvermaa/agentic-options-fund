@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.test_acceptance import covers
-from tests.e2e.world import DAYS_TO_EXPIRY, LONG_STRIKE, SHORT_STRIKE, World, day
+from tests.e2e.world import DAYS_TO_EXPIRY, LONG_STRIKE, SHORT_STRIKE, World, day, occ
 
 
 def screened(world: World) -> World:
@@ -94,3 +94,24 @@ def test_code_writes_what_the_risk_helper_reads(world: World) -> None:
     path.write_text(json.dumps({"ticker": "ZZZ", "strategy": "BULL_PUT_SPREAD"}))
     refused = world.run("fund.py", "proposal", str(path))
     assert refused.code != 0 and "jobs" not in refused.text
+
+
+@covers("AC128")
+def test_the_options_received_are_compared_with_the_full_list(world: World) -> None:
+    world.book["unquoted"] = [occ("SPY", DAYS_TO_EXPIRY, "P", strike) for strike in (70, 71, 72)]
+    screened(world)
+    world.decide("SPY")
+    row, = checks(world)
+    assert row["options_listed"] == row["options_received"] + 3 and row["passed"] and len(world.desk_orders()) == 1
+    share = 100 * row["options_received"] / row["options_listed"]
+    assert f"{share:.1f}%" in world.run("fund.py", "data_checks").text
+
+
+@covers("AC128")
+def test_a_full_list_that_cannot_be_read_is_recorded_as_unknown(world: World) -> None:
+    world.book["contracts_down"] = True
+    screened(world)
+    world.decide("SPY")
+    row, = checks(world)
+    assert row["options_listed"] is None and len(world.desk_orders()) == 1
+    assert "unknown" in world.run("fund.py", "data_checks").text

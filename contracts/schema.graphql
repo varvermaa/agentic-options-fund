@@ -96,6 +96,7 @@ type DataCheckRow {
   short_age: Float
   long_age: Float
   missing: [String!]!
+  options_listed: Int
   options_received: Int!
   options_incomplete: Int!
   passed: Boolean!

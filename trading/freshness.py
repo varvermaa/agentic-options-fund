@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 from contracts.contract import Candidate, DataCheckRow, Right
-from trading import alpaca, vrp
+from trading import alpaca, data, vrp
 
 CHECKS_FILE = Path(__file__).resolve().parent.parent / "records/data_checks.jsonl"
 
@@ -75,9 +75,18 @@ def at_fresh_prices(c: Candidate, short: Leg, long: Leg, cfg: dict[str, Any]) ->
     return cast("Candidate", {**c, **figures}), ""
 
 
+def listed(ticker: str, cfg: dict[str, Any], today: dt.date) -> int | None:
+    """How many options the exchange lists where the screen looked, counted as the screen counts them; None when the list cannot be read."""
+    try:
+        found = alpaca.contracts(ticker, *alpaca.snapshot_expiries(today, alpaca.desk_fetch_settings(cfg)))
+        return sum(bool((m := data.OCC.match(row["symbol"])) and m.group(1) == ticker) for row in found)
+    except Exception:
+        return None
+
+
 def recheck(c: Candidate, cfg: dict[str, Any], screened: Mapping[str, Any], today: dt.date) -> tuple[Candidate | None, list[str]]:
     """(the candidate at fresh prices, []) or (None, why); every check is recorded with what the day's screen of the ticker received."""
-    limit = cfg["max_quote_age_sec"]
+    limit, on_the_list = cfg["max_quote_age_sec"], listed(c["ticker"], cfg, today)
     try:
         legs = fetch([c["short_symbol"], c["long_symbol"]])
         short, long = legs.get(c["short_symbol"], UNQUOTED), legs.get(c["long_symbol"], UNQUOTED)
@@ -86,7 +95,8 @@ def recheck(c: Candidate, cfg: dict[str, Any], screened: Mapping[str, Any], toda
         short, long = UNQUOTED, UNQUOTED
         found = [("quotes not fetched", f"the quotes could not be fetched: {type(problem).__name__}")]
     keep({"date": today.isoformat(), "time": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "ticker": c["ticker"], "short_age": short.age,
-          "long_age": long.age, "missing": [what for what, _ in found], "options_received": int(screened.get("options_received", 0)),
+          "long_age": long.age, "missing": [what for what, _ in found], "options_listed": on_the_list,
+          "options_received": int(screened.get("options_received", 0)),
           "options_incomplete": int(screened.get("options_incomplete", 0)), "passed": not found})
     if found:
         return None, ["the market data is not fresh and complete: " + "; ".join(words for _, words in found)]

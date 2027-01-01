@@ -15,9 +15,13 @@ def report() -> str:
     passed = [row for row in checks if row.get("passed")]
     ages = [row[leg] for row in passed for leg in ("short_age", "long_age") if row.get(leg) is not None]
     failed = Counter(what for row in checks if not row.get("passed") for what in row.get("missing") or [])
+    counted = [row for row in checks if row.get("options_listed")]
+    on_the_lists = sum(row["options_listed"] for row in counted)
+    share = f"{100 * sum(row['options_received'] for row in counted) / on_the_lists:.1f}%" if counted else "unknown"
     lines = [f"{len(passed)} of {len(checks)} checks passed",
              f"oldest quote used in a passed check: {f'{max(ages):.1f} s' if ages else 'none'}",
-             f"failed most: {', '.join(f'{what} ({count})' for what, count in failed.most_common(1)) or 'nothing'}"]
+             f"failed most: {', '.join(f'{what} ({count})' for what, count in failed.most_common(1)) or 'nothing'}",
+             f"options received: {share} of the exchange's list"]
     return "\n".join(lines)
 
 

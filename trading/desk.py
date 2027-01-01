@@ -372,7 +372,7 @@ def screen_all(cfg: dict[str, Any], today: dt.date, equity: float, spreads: list
         name = u["symbol"]
         cs: list[Candidate]
         try:
-            fcfg = {**cfg, "fetch_min_dte": max(1, cfg["min_dte"] - 7), "max_dte": cfg["max_dte"]}
+            fcfg = alpaca.desk_fetch_settings(cfg)
             snap, hist, raw = alpaca.build_snapshot(name, today, fcfg)
             if not dry:
                 save_raw_snapshot(today, name, raw)

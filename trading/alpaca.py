@@ -198,10 +198,19 @@ def option_snapshots(symbol: str, exp_gte: str, exp_lte: str, feed: str = "indic
                   "snapshots", state_dir)
 
 
+def desk_fetch_settings(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The settings the desk's screen fetches with: it starts a week before the shortest expiry it may trade."""
+    return {**cfg, "fetch_min_dte": max(1, cfg["min_dte"] - 7)}
+
+
+def snapshot_expiries(today: dt.date, cfg: dict[str, Any]) -> tuple[str, str]:
+    """(first, last) expiry date a snapshot asks for."""
+    return (today + dt.timedelta(days=cfg.get("fetch_min_dte", 1))).isoformat(), (today + dt.timedelta(days=cfg["max_dte"] + 3)).isoformat()
+
+
 def build_snapshot(symbol: str, today: dt.date, cfg: dict[str, Any], state_dir: str | None = None) -> tuple[Any, list[dict[str, Any]], dict[str, Any]]:
     """Fetch what the rules need: (snapshot shaped like data.parse_chain's, history, raw replies)."""
-    exp_gte = (today + dt.timedelta(days=cfg.get("fetch_min_dte", 1))).isoformat()
-    exp_lte = (today + dt.timedelta(days=cfg["max_dte"] + 3)).isoformat()
+    exp_gte, exp_lte = snapshot_expiries(today, cfg)
     snaps = option_snapshots(symbol, exp_gte, exp_lte, state_dir=state_dir)
     stock = stock_snapshot(symbol, state_dir=state_dir)
     hist, hist_feed = daily_closes(symbol, state_dir=state_dir)
